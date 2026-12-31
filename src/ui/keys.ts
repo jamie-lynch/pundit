@@ -18,6 +18,17 @@ export const tools: { id: Tool; name: string; hint: string; key: string }[] = [
   { id: 'text', name: 'Label', hint: 'Tap where the words should go. Tap a player to label them.', key: 't' },
 ]
 
+export const shortcuts: [string, string][] = [
+  ['Space', 'Play or pause'],
+  ['← →', 'One frame. With Shift, ten'],
+  ['N', 'Next drawing, in Present'],
+  ['C', 'Clear the screen, in Present'],
+  ['Enter', 'Finish a shape'],
+  ['Ctrl Z', 'Undo'],
+  ['Delete', 'Delete the chosen drawing'],
+  ...tools.map((t): [string, string] => [t.key.toUpperCase(), t.name]),
+]
+
 export function useKeys(app: App): void {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {

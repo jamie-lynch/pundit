@@ -19,7 +19,7 @@ export function Present({ app }: { app: App }) {
         {clip.items.length ? (
           <>
             {frame !== undefined && at !== frame && !s.shown.length && <button type="button" onClick={() => { app.player.pause(); app.player.seek(frame) }}>Go to the drawings</button>}
-            <button type="button" className="main next" disabled={!left} onClick={() => app.next()}>{left ? 'Next drawing' : 'All on screen'}</button>
+            <button type="button" className="main next" data-spot="next" disabled={!left} onClick={() => app.next()}>{left ? 'Next drawing' : 'All on screen'}</button>
             <ol className="items">
               {clip.items.map((i) => (
                 <li key={i.id}>

@@ -1,0 +1,120 @@
+import { expect, test, type Page } from '@playwright/test'
+import { button, drag, mode, onPitch, ready, saved, stage, start, tap, tool } from './helpers.ts'
+
+const card = (page: Page) => page.getByRole('region', { name: 'Tour' })
+const next = (page: Page) => card(page).getByRole('button', { name: 'Next', exact: true })
+const heading = (page: Page, name: string) => expect(card(page).getByRole('heading')).toHaveText(name)
+
+test.describe('on a first visit', () => {
+  test.use({ storageState: { cookies: [], origins: [] } })
+
+  test('the tour is offered, and every step can be done', async ({ page }) => {
+    await start(page)
+    await button(page, 'Start the tour').click()
+    await ready(page)
+    await expect(next(page), 'nothing done yet').toHaveCount(0)
+    await button(page, 'Play').click()
+    await next(page).click()
+    await button(page, 'Next drawing').click()
+    await next(page).click()
+    await heading(page, 'Draw an arrow')
+    await ready(page)
+    await drag(page, ...(await onPitch(page, 'football', 155, [[78, 16], [78, 30]])))
+    await expect(card(page)).toContainText('players run over it')
+    await next(page).click()
+    await button(page, 'Play').click()
+    await next(page).click()
+    await heading(page, 'Follow a player')
+    await ready(page)
+    // Bare grass doesn't count. The spotlit winger does.
+    await tap(page, ...(await onPitch(page, 'football', 155, [[78, 12]]))[0]!)
+    await expect(next(page)).toHaveCount(0)
+    const [feet] = await onPitch(page, 'football', 155, [[87, 28]])
+    await tap(page, feet![0], feet![1] - 30)
+    await next(page).click()
+    await tool(page, 'Clear')
+    await next(page).click()
+    await heading(page, 'What viewers see')
+    await next(page).click()
+    await mode(page, 'Prepare')
+    await expect(card(page)).toContainText('Work down this panel')
+    await next(page).click()
+    await mode(page, 'Make')
+    await next(page).click()
+    await button(page, 'Finish').click()
+    await expect(card(page)).toHaveCount(0)
+    await page.reload()
+    await ready(page)
+    await expect(card(page), 'only offered once').toHaveCount(0)
+  })
+
+  test('it can be skipped through, back and forth', async ({ page }) => {
+    await start(page)
+    await button(page, 'Start the tour').click()
+    for (let i = 1; i < 10; i++) {
+      await expect(card(page)).toContainText(`Step ${i} of 10`)
+      await card(page).getByRole('button', { name: /Skip this step|Next/ }).click()
+    }
+    await heading(page, 'That’s the tour')
+    await button(page, 'Back').click()
+    await heading(page, 'Save a finished video')
+    await button(page, 'End tour').click()
+    await expect(card(page)).toHaveCount(0)
+  })
+
+  test('it can be turned down', async ({ page }) => {
+    await start(page)
+    await button(page, 'No thanks').click()
+    await page.reload()
+    await ready(page)
+    await expect(card(page)).toHaveCount(0)
+  })
+})
+
+test('taking the tour later leaves your own work alone', async ({ page }) => {
+  await start(page)
+  await mode(page, 'Prepare')
+  await page.getByLabel('Clip name').fill('My clip')
+  await drag(page, [500, 500], [900, 600])
+  await button(page, 'Help').click()
+  await button(page, 'Take the tour').click()
+  await heading(page, 'Play the clip')
+  await expect(button(page, 'Project')).toBeDisabled()
+  await mode(page, 'Prepare')
+  await expect(page.getByLabel('Clip name')).toHaveValue('Cut-back from the byline')
+  await page.getByLabel('Clip name').fill('Changed in the tour')
+  // Closing the page halfway through is safe too.
+  expect((await saved(page)).clips[0].name).toBe('My clip')
+  await button(page, 'End tour').click()
+  await ready(page)
+  await expect(page.getByLabel('Clip name')).toHaveValue('My clip')
+  await expect(page.locator('.items li')).toHaveCount(5)
+  await page.keyboard.press('Control+z')
+  await expect(page.locator('.items li'), 'undo still works').toHaveCount(4)
+})
+
+test('it won’t start while viewers can see the output', async ({ page, context }) => {
+  await start(page)
+  const opening = context.waitForEvent('page')
+  await button(page, 'Output window').click()
+  await opening
+  await button(page, 'Help').click()
+  await button(page, 'Take the tour').click()
+  await expect(page.getByText('Close the output window first')).toBeVisible()
+  await expect(card(page)).toHaveCount(0)
+})
+
+test('the guide opens from Help, and leads back to the tour', async ({ page, context }) => {
+  await start(page)
+  await button(page, 'Help').click()
+  const opening = context.waitForEvent('page')
+  await page.getByRole('link', { name: 'Read the guide' }).click()
+  const guide = await opening
+  await expect(guide.getByRole('heading', { level: 1 })).toHaveText('How to use Pundit')
+  for (const a of await guide.locator('nav a').all()) await expect(guide.locator((await a.getAttribute('href'))!)).toHaveCount(1)
+  expect(await guide.evaluate(() => [...document.images].every((i) => i.complete && i.naturalWidth > 0))).toBe(true)
+  await guide.getByRole('link', { name: /two-minute tour/ }).click()
+  await heading(guide, 'Play the clip')
+  await expect(stage(guide)).toBeVisible()
+  expect(guide.url()).not.toContain('tour')
+})

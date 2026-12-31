@@ -84,7 +84,7 @@ export function Stage({ app, pointer }: { app: App; pointer: Pointer }) {
 
   return (
     <div className="stage-area" style={{ '--ratio': clip.width / clip.height } as React.CSSProperties}>
-      <div className="stage" data-lining={!!lining}>
+      <div className="stage" data-spot="stage" data-lining={!!lining}>
         <canvas
           ref={canvas}
           width={clip.width}

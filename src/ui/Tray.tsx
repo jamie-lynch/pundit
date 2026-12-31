@@ -44,7 +44,7 @@ export function Tray({ app }: { app: App }) {
           </li>
         ))}
       </ul>
-      <div className="add">
+      <div className="add" data-spot="open">
         <VideoButton app={app} label={list ? 'Open the recording' : 'Open your own video'} className={list ? 'main' : undefined} />
         <p>{list ? `${count(list.clips.length, 'clip')} from Touchline waiting.` : 'It stays on this computer.'}</p>
         {list && <button type="button" className="link" onClick={() => app.store.set({ list: null })}>Cancel</button>}

@@ -6,7 +6,12 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   fullyParallel: true,
   timeout: 60_000,
-  use: { baseURL: 'http://localhost:4173', actionTimeout: 8000, screenshot: 'only-on-failure' },
+  use: {
+    baseURL: 'http://localhost:4173',
+    // The tour has been seen, except in its own tests.
+    storageState: { cookies: [], origins: [{ origin: 'http://localhost:4173', localStorage: [{ name: 'pundit-toured', value: 'yes' }] }] },
+    actionTimeout: 8000, screenshot: 'only-on-failure',
+  },
   projects: [
     { name: 'app', testIgnore: ['phone.spec.ts'], use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
     { name: 'phone', testMatch: 'phone.spec.ts', use: devices['Pixel 7'] },

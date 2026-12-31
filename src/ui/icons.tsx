@@ -27,6 +27,7 @@ const paths: Record<string, ReactNode> = {
   close: <path d="M6 6l12 12M18 6 6 18" />,
   left: <path d="M14 6l-6 6 6 6" />,
   right: <path d="M10 6l6 6-6 6" />,
+  help: <><circle cx="12" cy="12" r="9" /><path d="M9.4 9.6a2.7 2.7 0 1 1 4 2.4c-.9.5-1.4 1-1.4 2" /><path d="M12 16.4v.6" /></>,
   check: <path d="M5 13l4.5 4.5L19 7" />,
 }
 export function Icon({ name }: { name: string }) {

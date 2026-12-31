@@ -15,7 +15,7 @@ export function Transport({ app }: { app: App }) {
   const now = make ? p.time : (p.frame - clip.first) / clip.fps
   const rest = () => player.jog(0)
   return (
-    <div className="transport" role="group" aria-label="Playback">
+    <div className="transport" data-spot="transport" role="group" aria-label="Playback">
       <div className="scrub">
         <input type="range" aria-label="Position in the clip" min={0} max={make ? Math.round(total * clip.fps) - 1 : clip.last - clip.first} value={Math.round(now * clip.fps)}
           aria-valuetext={`${now.toFixed(1)} seconds`}
@@ -25,7 +25,7 @@ export function Transport({ app }: { app: App }) {
       </div>
       <div className="buttons">
         <button type="button" className="big" aria-label="Back one frame" title="Back one frame (←)" onClick={() => player.step(-1)}><Icon name="back" /></button>
-        <button type="button" className="big play" aria-label={p.playing ? 'Pause' : 'Play'} title="Play or pause (space)" onClick={() => player.toggle()}><Icon name={p.playing ? 'pause' : 'play'} /></button>
+        <button type="button" className="big play" data-spot="play" aria-label={p.playing ? 'Pause' : 'Play'} title="Play or pause (space)" onClick={() => player.toggle()}><Icon name={p.playing ? 'pause' : 'play'} /></button>
         <button type="button" className="big" aria-label="Forward one frame" title="Forward one frame (→)" onClick={() => player.step(1)}><Icon name="forward" /></button>
       </div>
       {!make && (

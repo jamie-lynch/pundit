@@ -1,0 +1,1 @@
+`yolox_nano.onnx` is YOLOX-nano, trained on COCO, from the [YOLOX 0.1.1rc0 release](https://github.com/Megvii-BaseDetection/YOLOX/releases/tag/0.1.1rc0). It is under the Apache License 2.0, in `LICENSE`. It hasn't been changed.

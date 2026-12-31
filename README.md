@@ -4,11 +4,13 @@ Draw on sports video in the browser. Drawings lie on the pitch, players run over
 
 **Try it: [pundit.jamielynch.co.uk](https://pundit.jamielynch.co.uk)**
 
-![A football clip with a spotlight, an area, an arrow and a ring drawn on the pitch](docs/screenshot.png)
+![A football clip with a spotlight, an area, an arrow and a ring drawn on the pitch](guide/present.jpg)
 
 It works for football, rugby union, rugby league and hockey. There is no server: videos are opened from your computer and stay there.
 
 ## Using it
+
+The app offers a short tour on your first visit, and [the guide](https://pundit.jamielynch.co.uk/guide/) covers everything.
 
 - **Prepare**: open a video, line up the pitch, track the clip and draw. Tracking can take a few minutes, so do it before you go on air.
 - **Present**: play, jog and draw live, and bring on prepared drawings one at a time. **Output window** opens a second window with only the picture and drawings, for viewers. Double-click it for full screen.
@@ -37,6 +39,7 @@ npm test         # logic and tracking tests
 npm run e2e      # browser tests (first run: npx playwright install chromium)
 npm run build    # type check and build into dist/
 npm run measure  # score the tracking against the demo clips
+npm run pictures # retake the guide's pictures (first: npm run build, npm run preview)
 npm run clips    # render the demo clips again (needs ffmpeg)
 ```
 
@@ -50,7 +53,8 @@ npm run clips    # render the demo clips again (needs ffmpeg)
 - `src/draw/`: draws the shapes, then puts them between the grass and the players
 - `src/video/`: exact frames in, finished MP4 out
 - `src/app.ts`: everything the screens can do. `src/tools.ts` is what each drawing tool does with a finger or mouse
-- `src/ui/`: the screens
+- `src/ui/`: the screens. `src/tour.ts` has the steps of the tour
+- `guide/`: the guide, a plain HTML page
 - `scenes/`: the animated demo clips, which also give exact answers to test the tracking against
 
 ## Credits

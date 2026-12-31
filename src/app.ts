@@ -5,6 +5,7 @@ import { demoProject } from './demo.ts'
 import { download } from './fetch.ts'
 import { cameraAt, peopleAt } from './follow.ts'
 import { defaultLook, newId, unpack, type Clip, type Ink, type Item, type Kind, type Project } from './model.ts'
+import { FIRST_CUT, MOST_TRACKED } from './limits.ts'
 import { Output } from './output.ts'
 import { apply, homography, type Mat3, type Pt } from './pitch/geometry.ts'
 import { sports, type PitchSize, type SportId } from './pitch/sports.ts'
@@ -13,6 +14,7 @@ import { sceneOf, shownAt, type Glance } from './scene.ts'
 import * as storage from './storage.ts'
 import { Store } from './store.ts'
 import { setFreeze, timeOf, trim } from './timeline.ts'
+import { steps, type Before } from './tour.ts'
 import { parseTimecode, rateOf, type ClipList } from './touchline.ts'
 import { Cancelled, quick, slow } from './track/tracker.ts'
 import { exportClip, fileName, save } from './video/export.ts'
@@ -70,20 +72,19 @@ export interface State {
   canUndo: boolean
   canRedo: boolean
   output: boolean
+  /** Which step of the tour is showing. 0 offers it. */
+  tour: number | null
   /** Clips read from a Touchline list, waiting for their recording. */
   list: ClipList | null
 }
 
 const empty: Project = { version: 1, name: 'Untitled', look: defaultLook, clips: [] }
 const BASE = new URL(import.meta.env.BASE_URL, location.href).href
-/** Longer videos are cut to this many seconds to begin with, because tracking works through every frame. */
-export const FIRST_CUT = 20
-export const MOST_TRACKED = 90
 
 export class App {
   readonly store = new Store<State>({
     project: empty, current: null, mode: 'present', tool: 'arrow', ink: 'main', filled: true, flat: false, selected: null, draft: null, typing: null,
-    shown: [], live: [], glances: {}, job: null, lining: null, notice: null, video: 'loading', videoError: '', canUndo: false, canRedo: false, output: false, list: null,
+    shown: [], live: [], glances: {}, job: null, lining: null, notice: null, video: 'loading', videoError: '', canUndo: false, canRedo: false, output: false, tour: null, list: null,
   })
   readonly player = new Player()
   readonly output = new Output(() => this.store.set({ output: false }))
@@ -107,12 +108,14 @@ export class App {
   async start(): Promise<void> {
     this.store.set({ video: 'loading', videoError: '' })
     let project: Project | null = null
+    let fresh = false
     try {
       project = await storage.loadProject()
     } catch {
       this.say('This browser won’t let Pundit save, so your work will be lost when you close the page.', true)
     }
     try {
+      fresh = project === null
       project ??= await demoProject(BASE)
     } catch (e) {
       this.store.set({ video: 'failed', videoError: message(e) })
@@ -121,6 +124,59 @@ export class App {
     this.store.set({ project })
     void this.tidyFiles(project)
     await this.openClip(project.clips[0]?.id ?? null)
+    const asked = new URLSearchParams(location.search).has('tour')
+    if (asked) {
+      history.replaceState(null, '', location.pathname)
+      await this.startTour()
+    } else if (fresh && !toured()) this.store.set({ tour: 0 })
+  }
+
+  // ---- The tour. It runs on its own copy of the demo, and never saves, so nobody's work can be changed by it.
+
+  private before: { project: Project; current: string | null; mode: Mode; tool: Tool; frame: number; past: App['past']; future: Project[] } | null = null
+  tourBefore: Before = { frame: 0, live: 0 }
+
+  async startTour(): Promise<void> {
+    const s = this.store.get()
+    if (this.before) return this.tourTo(1)
+    if (s.output) return this.say('Close the output window first, or your viewers will see the tour.', true)
+    if (s.job) return this.say('Wait for this to finish before you take the tour, or stop it.', true)
+    let demo: Project
+    try {
+      demo = await demoProject(BASE)
+    } catch (e) {
+      return this.say(message(e), true)
+    }
+    this.cancelLining()
+    if (this.saving) await this.keep()
+    this.before = { project: this.store.get().project, current: s.current, mode: s.mode, tool: s.tool, frame: this.player.store.get().frame, past: this.past, future: this.future }
+    this.past = []
+    this.future = []
+    this.store.set({ project: demo, mode: 'present', flat: false, notice: null, canUndo: false, canRedo: false })
+    await this.openClip(demo.clips[0]!.id)
+    if (this.before) this.tourTo(1)
+  }
+  tourTo(n: number): void {
+    const step = steps[n]
+    if (!step) return
+    step.enter?.(this)
+    this.tourBefore = { frame: this.player.store.get().frame, live: this.store.get().live.length }
+    this.store.set({ tour: n })
+  }
+  /** Puts everything back as it was. */
+  async endTour(): Promise<void> {
+    rememberTour()
+    const { before } = this
+    this.store.set({ tour: null })
+    if (!before) return
+    this.before = null
+    this.stopJob()
+    this.player.pause()
+    this.past = before.past
+    this.future = before.future
+    this.store.set({ project: before.project, mode: before.mode, tool: before.tool, canUndo: this.past.length > 0, canRedo: this.future.length > 0 })
+    await this.openClip(before.current, true)
+    this.player.seek(before.frame)
   }
   /** Lets go of videos whose clips were removed last time. Until then, undo can still bring them back. */
   private async tidyFiles(project: Project): Promise<void> {
@@ -161,6 +217,8 @@ export class App {
   }
   async keep(): Promise<void> {
     clearTimeout(this.saving)
+    this.saving = 0
+    if (this.before) return
     await storage.saveProject(this.store.get().project).catch(() => this.say('Couldn’t save in this browser. Save a project file to be safe.', true))
   }
 
@@ -257,6 +315,7 @@ export class App {
 
   /** Adds a video from this computer. It is read where it is and never sent anywhere. */
   async addVideo(file: File, handle?: FileSystemFileHandle): Promise<void> {
+    if (this.store.get().tour !== null) await this.endTour()
     this.say(`Opening ${file.name}…`)
     let info
     try {
@@ -377,6 +436,7 @@ export class App {
     void this.replace({ ...empty, name: 'Untitled' }, new Map())
   }
   private async replace(project: Project, videos: ReadonlyMap<string, Blob>): Promise<void> {
+    if (this.store.get().tour !== null) await this.endTour()
     this.stopJob()
     for (const id of await storage.fileIds().catch(() => [])) await storage.dropFile(id)
     for (const [id, blob] of videos) await storage.keepFile(id, blob)
@@ -734,6 +794,22 @@ export class App {
 export const clipOf = (s: State): Clip | null => s.project.clips.find((c) => c.id === s.current) ?? null
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+/** Whether someone has already taken the tour or turned it down. Blocked storage counts as no. */
+function toured(): boolean {
+  try {
+    return localStorage.getItem('pundit-toured') !== null
+  } catch {
+    return false
+  }
+}
+function rememberTour(): void {
+  try {
+    localStorage.setItem('pundit-toured', 'yes')
+  } catch {
+    // It will be offered again next time.
+  }
+}
 const minus = (a: Pt, b: Pt): [number, number] => [a[0] - b[0], a[1] - b[1]]
 export const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
 

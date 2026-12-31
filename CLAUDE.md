@@ -12,3 +12,5 @@
 - After changing `src/track/`, run `npm run measure` and update `docs/tracking.md`.
 - TypeScript also runs directly in Node for the scripts, so no enums or parameter properties, and imports include `.ts`.
 - Demo drawings in `src/demo.ts` are placed by hand. Check them by eye if the clips change.
+- When a button, tool, shortcut or limit changes, update `guide/index.html` and `src/tour.ts` to match. If the screens look different, run `npm run pictures`.
+- The tour runs on its own copy of the demo and must never save. `App.keep` does nothing while it runs.

@@ -36,7 +36,7 @@ export function Tools({ app, hidden }: { app: App; hidden: boolean }) {
             <span>Redo</span>
           </button>
         )}
-        <button type="button" className="tool" title={s.mode === 'present' ? 'Takes everything off the screen (C). Prepared drawings can come back.' : 'Deletes every drawing on this clip'} onClick={() => app.clear()}>
+        <button type="button" className="tool" data-spot="clear" title={s.mode === 'present' ? 'Takes everything off the screen (C). Prepared drawings can come back.' : 'Deletes every drawing on this clip'} onClick={() => app.clear()}>
           <Icon name="clear" />
           <span>Clear</span>
         </button>

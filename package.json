@@ -15,6 +15,7 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "clips": "node scripts/render-clips.ts",
+    "pictures": "node scripts/guide-pictures.ts",
     "measure": "node scripts/measure.ts"
   },
   "dependencies": {

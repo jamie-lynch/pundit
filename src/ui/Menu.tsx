@@ -4,13 +4,13 @@ import { useStore } from '../store.ts'
 import { readClipList } from '../touchline.ts'
 import { choose } from './files.ts'
 import { Icon } from './icons.tsx'
-import { tools } from './keys.ts'
 
 export function Menu({ app }: { app: App }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const project = useStore(app.store, (s) => s.project)
   const [withVideos, setWith] = useState(true)
   const [sure, setSure] = useState<'new' | 'reset' | null>(null)
+  const touring = useStore(app.store, (s) => (s.tour ?? 0) > 0)
   const own = project.clips.some((c) => c.source.kind === 'file')
   const close = () => {
     setSure(null)
@@ -37,7 +37,7 @@ export function Menu({ app }: { app: App }) {
   }
   return (
     <>
-      <button type="button" className="quiet" onClick={() => dialog.current?.showModal()}>
+      <button type="button" className="quiet" disabled={touring} title={touring ? 'End the tour to open your project' : undefined} onClick={() => dialog.current?.showModal()}>
         <Icon name="menu" />
         <span>Project</span>
       </button>
@@ -79,14 +79,6 @@ export function Menu({ app }: { app: App }) {
               <button type="button" onClick={() => setSure('reset')}>Demo clips…</button>
             </div>
           )}
-          <details>
-            <summary>Keyboard shortcuts</summary>
-            <dl className="keys">
-              {[['Space', 'Play or pause'], ['← →', 'One frame. With Shift, ten'], ['N', 'Next drawing, in Present'], ['C', 'Clear the screen, in Present'], ['Enter', 'Finish a shape'], ['Ctrl Z', 'Undo'], ['Delete', 'Delete the chosen drawing'], ...tools.map((t) => [t.key.toUpperCase(), t.name])].map(([k, v]) => (
-                <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
-              ))}
-            </dl>
-          </details>
         </div>
       </dialog>
     </>

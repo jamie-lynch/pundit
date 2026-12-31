@@ -3,6 +3,7 @@ import { clipOf, type App, type Mode } from '../app.ts'
 import { useStore } from '../store.ts'
 import { Pointer } from '../tools.ts'
 import { Icon } from './icons.tsx'
+import { Help } from './Help.tsx'
 import { useKeys } from './keys.ts'
 import { LiningPanel } from './Lining.tsx'
 import { Make } from './Make.tsx'
@@ -12,6 +13,7 @@ import { Present } from './Present.tsx'
 import { Stage } from './Stage.tsx'
 import { Tools } from './Tools.tsx'
 import { Transport } from './Transport.tsx'
+import { Tour } from './Tour.tsx'
 import { Tray } from './Tray.tsx'
 
 const modes: [Mode, string][] = [['prepare', 'Prepare'], ['present', 'Present'], ['make', 'Make a clip']]
@@ -29,15 +31,16 @@ export function Screen({ app }: { app: App }) {
         <h1>Pundit</h1>
         <div className="modes" role="group" aria-label="What you’re doing">
           {modes.map(([id, name]) => (
-            <button key={id} type="button" aria-pressed={mode === id} onClick={() => app.setMode(id)}>
+            <button key={id} type="button" data-spot={`mode-${id}`} aria-pressed={mode === id} onClick={() => app.setMode(id)}>
               {name}
             </button>
           ))}
         </div>
-        <button type="button" className="quiet" aria-pressed={output} onClick={() => (output ? app.output.close() : app.openOutput())} title="Opens a window with only the picture and drawings, for the screen viewers see">
+        <button type="button" className="quiet" data-spot="output" aria-pressed={output} onClick={() => (output ? app.output.close() : app.openOutput())} title="Opens a window with only the picture and drawings, for the screen viewers see">
           <Icon name="screen" />
           <span>{output ? 'Close output' : 'Output window'}</span>
         </button>
+        <Help app={app} />
         <Menu app={app} />
       </header>
       <Tools app={app} hidden={lining || !has} />
@@ -45,9 +48,12 @@ export function Screen({ app }: { app: App }) {
         <Stage app={app} pointer={pointer} />
         {has && !lining && <Transport app={app} />}
       </main>
+      <div className="side">
+      <Tour app={app} />
       <aside aria-label="Details">
         {has && (lining ? <LiningPanel app={app} /> : mode === 'prepare' ? <Prepare app={app} /> : mode === 'present' ? <Present app={app} /> : <Make app={app} />)}
       </aside>
+      </div>
       <Tray app={app} />
       <Notice app={app} />
     </div>

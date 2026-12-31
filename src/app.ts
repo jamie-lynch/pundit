@@ -2,6 +2,7 @@
 import { Compositor } from './draw/compositor.ts'
 import type { Shown } from './draw/shapes.ts'
 import { demoProject } from './demo.ts'
+import { download } from './fetch.ts'
 import { cameraAt, peopleAt } from './follow.ts'
 import { defaultLook, newId, unpack, type Clip, type Ink, type Item, type Kind, type Project } from './model.ts'
 import { Output } from './output.ts'
@@ -104,6 +105,7 @@ export class App {
   // ---- Starting, saving and undoing
 
   async start(): Promise<void> {
+    this.store.set({ video: 'loading', videoError: '' })
     let project: Project | null = null
     try {
       project = await storage.loadProject()
@@ -113,8 +115,7 @@ export class App {
     try {
       project ??= await demoProject(BASE)
     } catch (e) {
-      this.say(message(e), true)
-      this.store.set({ video: 'missing' })
+      this.store.set({ video: 'failed', videoError: message(e) })
       return
     }
     this.store.set({ project })
@@ -230,8 +231,9 @@ export class App {
   private async videoOf(clip: Clip, mayAsk: boolean): Promise<Blob | string | 'ask' | 'missing'> {
     if (clip.source.kind === 'demo') {
       // The whole file at once, so stepping about never waits for the network.
-      const r = await fetch(clip.source.url)
-      if (!r.ok) throw new Error('This clip didn’t load. Check your connection and try again.')
+      const r = await download(clip.source.url).catch(() => {
+        throw new Error('This clip didn’t load. Check your connection and try again.')
+      })
       return r.blob()
     }
     const loose = this.loose.get(clip.source.file)

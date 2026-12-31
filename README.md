@@ -2,7 +2,7 @@
 
 Draw on sports video in the browser. Drawings lie on the pitch, players run over them, and spotlights follow whoever you pick.
 
-**Demo: pundit.jamielynch.co.uk** (not live yet)
+**Try it: [pundit.jamielynch.co.uk](https://pundit.jamielynch.co.uk)**
 
 ![A football clip with a spotlight, an area, an arrow and a ring drawn on the pitch](docs/screenshot.png)
 

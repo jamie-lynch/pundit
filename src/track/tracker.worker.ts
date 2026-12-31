@@ -3,6 +3,7 @@ import type { InferenceSession } from 'onnxruntime-web'
 import { apply, inv, type Mat3 } from '../pitch/geometry.ts'
 import { sports, type PitchSize, type SportId } from '../pitch/sports.ts'
 import { pack, type PackedTracking, type PersonAt, type TurfColour } from '../model.ts'
+import { download } from '../fetch.ts'
 import { openVideo, type Frames } from '../video/frames.ts'
 import { buildTracking, fromPicture, solveCamera, Surveyor, toPicture, WORK_WIDTH, type Survey } from './clip.ts'
 import { toGrey, type Rgba } from './image.ts'
@@ -57,8 +58,7 @@ function getFinder() {
       ort.env.wasm.numThreads = 1
       ort.env.logLevel = 'error'
       const url = new URL(`${import.meta.env.BASE_URL}models/yolox_nano.onnx`, import.meta.env.DEV ? self.location.origin : new URL('../', self.location.href)).href
-      const response = await fetch(url)
-      if (!response.ok) throw new Error(`Model: ${response.status}`)
+      const response = await download(url)
       const bytes = await response.arrayBuffer()
       const gpu = 'gpu' in navigator && (await (navigator as unknown as { gpu: { requestAdapter: () => Promise<unknown> } }).gpu.requestAdapter().catch(() => null))
       let session: InferenceSession | null = null

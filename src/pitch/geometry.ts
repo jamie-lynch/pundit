@@ -32,6 +32,25 @@ export function apply(m: Mat3, p: Pt): Pt {
   return [x / w, y / w]
 }
 
+/**
+ * The matched point that spoils the fit, if one clearly does: without it the others agree, and it is far from where they say.
+ * Needs at least six points, because any four always agree with each other.
+ */
+export function oddOneOut(from: readonly Pt[], to: readonly Pt[], within: number): number | null {
+  if (from.length < 6) return null
+  const worst = (h: Mat3, skip: number) => Math.max(...from.map((p, i) => (i === skip ? 0 : dist(apply(h, p), to[i]!))))
+  const all = homography(from, to)
+  if (all && worst(all, -1) < within) return null
+  let best: { i: number; error: number } | null = null
+  from.forEach((p, i) => {
+    const h = homography(from.filter((_, k) => k !== i), to.filter((_, k) => k !== i))
+    if (!h || dist(apply(h, p), to[i]!) < within) return
+    const error = worst(h, i)
+    if (error < within && (!best || error < best.error)) best = { i, error }
+  })
+  return (best as { i: number } | null)?.i ?? null
+}
+
 export const dist = (a: Pt, b: Pt): number => Math.hypot(a[0] - b[0], a[1] - b[1])
 
 /** Solves the square system `a x = b` in place. Returns null when there is no single answer. */

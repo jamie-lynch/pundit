@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { apply, homography, inv, mul, projectPath, type Mat3, type Pt } from './geometry.ts'
+import { apply, homography, oddOneOut, inv, mul, projectPath, type Mat3, type Pt } from './geometry.ts'
 import { sportList } from './sports.ts'
 
 const camera: Mat3 = [12, 3, 100, 1, -4, 500, 0.001, 0.01, 1]
@@ -57,5 +57,18 @@ describe.each(sportList)('$name', (sport) => {
     const marks = sport.landmarks(sport.size)
     expect(new Set(marks.map((m) => m.id)).size).toBe(marks.length)
     expect(new Set(marks.map((m) => m.name)).size).toBe(marks.length)
+  })
+})
+
+describe('oddOneOut', () => {
+  const pitch: Pt[] = [[0, 0], [100, 0], [100, 60], [0, 60], [50, 30], [84, 14]]
+  const h = homography([[0, 0], [100, 0], [100, 60], [0, 60]], [[0.1, 0.5], [0.9, 0.45], [0.7, 0.1], [0.2, 0.12]])!
+  const seen = pitch.map((p) => apply(h, p))
+  it('names the one misplaced point', () => {
+    for (let i = 0; i < pitch.length; i++) expect(oddOneOut(pitch, seen.map((p, k) => (k === i ? [p[0] + 0.1, p[1]] : p)), 0.012)).toBe(i)
+  })
+  it('says nothing when small slips are all there is, or there are too few points to tell', () => {
+    expect(oddOneOut(pitch, seen.map((p, i) => [p[0] + (i % 2 ? 0.002 : -0.002), p[1]]), 0.012)).toBeNull()
+    expect(oddOneOut(pitch.slice(0, 5), seen.slice(0, 5).map((p, i) => (i ? p : [0.5, 0.3])), 0.012)).toBeNull()
   })
 })

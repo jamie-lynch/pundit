@@ -91,6 +91,8 @@ export interface Clip {
   tracking: Tracking | null
   items: Item[]
   freezes: Freeze[]
+  /** A small picture for the clip tray. */
+  thumb: string
 }
 
 export interface Look {

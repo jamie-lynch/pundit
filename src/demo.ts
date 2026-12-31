@@ -1,4 +1,5 @@
 /** The clips that come with Pundit, already lined up, tracked and drawn on. */
+import { download } from './fetch.ts'
 import { anchorAt, peopleAt } from './follow.ts'
 import { defaultLook, unpack, type Clip, type Item, type Kind, type PackedTracking, type Project, type Tracking } from './model.ts'
 import type { Pt } from './pitch/geometry.ts'
@@ -91,8 +92,9 @@ export async function demoProject(base: string): Promise<Project> {
   const ids: SportId[] = ['football', 'union', 'league', 'hockey']
   const clips = await Promise.all(
     ids.map(async (id) => {
-      const r = await fetch(`${base}clips/${id}.json`)
-      if (!r.ok) throw new Error('The demo clips didn’t load. Check your connection and reload the page.')
+      const r = await download(`${base}clips/${id}.json`).catch(() => {
+        throw new Error('The demo clips didn’t load. Check your connection and try again.')
+      })
       return demoClip(id, unpack((await r.json()) as PackedTracking), base)
     }),
   )

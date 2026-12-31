@@ -21,9 +21,21 @@ export function Stage({ app, pointer }: { app: App; pointer: Pointer }) {
     return (
       <div className="stage-area">
         <div className="empty">
-          <h2>Open a video to start</h2>
-          <p>MP4, MOV and WebM files work. Your video stays on this computer.</p>
-          <VideoButton app={app} className="main" label="Open a video" />
+          {s.video === 'loading' ? (
+            <p>Opening Pundit…</p>
+          ) : s.video === 'failed' ? (
+            <>
+              <p role="alert">{s.videoError}</p>
+              <button type="button" className="main" onClick={() => void app.start()}>Try again</button>
+              <p>You can also start with your own video.</p>
+            </>
+          ) : (
+            <>
+              <h2>Open a video to start</h2>
+              <p>MP4, MOV and WebM files work. Your video stays on this computer.</p>
+            </>
+          )}
+          {s.video !== 'loading' && <VideoButton app={app} className={s.video === 'failed' ? undefined : 'main'} label="Open a video" />}
         </div>
       </div>
     )

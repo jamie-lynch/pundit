@@ -15,6 +15,7 @@ export function sceneOf(clip: Clip, frame: number, picture: TexImageSource | nul
     width: clip.width,
     height: clip.height,
     frame,
+    fps: clip.fps,
     camera: cameraAt(clip, frame),
     tracking: clip.tracking,
     size: clip.size,

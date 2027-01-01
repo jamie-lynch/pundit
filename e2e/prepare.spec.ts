@@ -160,7 +160,7 @@ test('a project file carries the video to another computer', async ({ page, brow
 test('a file that isn’t a video says so, and nothing is added', async ({ page }) => {
   await pick(page, button(page, 'Open your own video'), { name: 'notes.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not a video') })
   await expect(page.getByRole('status').getByText('can’t read this file')).toBeVisible()
-  await expect(page.locator('.clip')).toHaveCount(4)
+  await expect(page.locator('.clip')).toHaveCount(6)
 })
 
 test('a Touchline clip list becomes clips in the recording', async ({ page }) => {

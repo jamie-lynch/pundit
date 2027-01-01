@@ -5,7 +5,8 @@
 - The output window goes to viewers. It must never show tools, hints, loading or error messages.
 - Live drawing, the output window and saved videos all draw through `src/draw/compositor.ts`. Don't draw anywhere else, or they will stop matching.
 - Drawings are stored in pitch metres, or picture widths when drawn flat. Never store pixels.
-- Pitch x runs along the length and y across it. y = 0 is the touchline nearest the camera.
+- Pitch x runs along the length and y across it. From beside the pitch, y = 0 is the nearest touchline. From behind an end, x = 0 is the nearest end and y = 0 is on the right. Landmarks are named as seen from the side, and `nameFrom` turns the names round.
+- Anything that differs between sports is a field of `Sport` in `src/pitch/sports.ts`: run-off, offside, usual camera, floor colours. A new sport also needs a play in `scenes/plays.ts`, its rendered clip, and drawings in `src/demo.ts`.
 - Tracking works at 960 pixels wide. Convert with `toPicture` and `fromPicture`, which include the half-pixel shift.
 - A frame that isn't ready is waited for, never skipped, and drawings never show over the wrong frame.
 - `src/timeline.ts`, `src/follow.ts` and `src/pitch/` are pure. Test them directly.

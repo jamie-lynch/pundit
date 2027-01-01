@@ -63,13 +63,20 @@ export function build(id: SportId) {
   const X = (x: number) => (x - x0) * px
   const Y = (y: number) => (PW + margin - y) * px
   const stripes = 18
+  /** Hard, even floors: little wear, and thinner lines. */
+  const floor = id === 'hockey' || id === 'basketball' || id === 'tennis'
+  const endOn = sport.view === 'end'
   for (let i = 0; i < stripes; i++) {
     g.fillStyle = play.grass[i % 2]!
     const from = -sport.inGoal
     const w = (L + sport.inGoal * 2) / stripes
     g.fillRect(X(from + i * w), Y(PW), w * px + 1, PW * px)
   }
-  const worn = id === 'hockey' ? 9000 : 160000
+  if (play.key) {
+    g.fillStyle = play.key
+    for (const x of [0, L - 5.8]) g.fillRect(X(x), Y(PW / 2 + 2.45), 5.8 * px, 4.9 * px)
+  }
+  const worn = id === 'tennis' ? 60000 : floor ? 9000 : 160000
   for (let i = 0; i < worn; i++) {
     g.fillStyle = rnd() < 0.5 ? `rgba(0,0,0,${rnd() * 0.09})` : `rgba(255,255,190,${rnd() * 0.07})`
     const r = 1 + rnd() * 4
@@ -78,8 +85,9 @@ export function build(id: SportId) {
     g.fill()
   }
   g.strokeStyle = 'rgba(248,250,244,0.94)'
-  g.lineWidth = (id === 'hockey' ? 0.075 : 0.11) * px
+  g.lineWidth = (id === 'hockey' ? 0.075 : floor ? 0.05 : 0.11) * px
   for (const m of sport.markings(sport.size)) {
+    if (m.unpainted) continue
     const m2 = m.dashed ? (id === 'hockey' ? [0.3 * px, 1.5 * px] : [1.6 * px, 1.6 * px]) : []
     g.setLineDash(m2)
     g.beginPath()
@@ -122,10 +130,12 @@ export function build(id: SportId) {
     t.anisotropy = 8
     return new THREE.MeshLambertMaterial({ map: t })
   }
-  const edge = 5.5
+  const edge = id === 'tennis' ? 7.4 : id === 'basketball' ? 3.4 : 5.5
   for (let i = 0, x = -10; x < L + 14; x += 8, i++) box(7.96, 1, 0.12, board(names[i % 6]!, i), x + 4, PW + edge, 0.5)
   const end = L + sport.inGoal + edge
   for (let i = 0, y = -6; y < PW + edge - 2; y += 8, i++) box(7.96, 1, 0.12, board(names[(i + 2) % 6]!, i + 1), end, y + 4, 0.5).rotation.y = -Math.PI / 2
+
+  if (endOn) for (let i = 0, x = -2; x < L + 10; x += 8, i++) box(7.96, 1, 0.12, board(names[(i + 3) % 6]!, i + 2), x + 4, -edge, 0.5).rotation.y = Math.PI
 
   const people: THREE.Matrix4[] = []
   const rows = 26
@@ -137,6 +147,10 @@ export function build(id: SportId) {
     box(0.85, z, PW + 40, step, end + 3 + r * 0.85, PW / 2, z / 2)
     for (let x = -28; x < L + 28; x += 0.62)
       if (rnd() < 0.88) people.push(new THREE.Matrix4().setPosition(world(x + rnd() * 0.2, PW + back, z + 0.35)))
+    if (endOn) {
+      box(L + 60, z, 0.85, step, L / 2, -back, z / 2)
+      for (let x = -4; x < L + 28; x += 0.62) if (rnd() < 0.88) people.push(new THREE.Matrix4().setPosition(world(x + rnd() * 0.2, -back, z + 0.35)))
+    }
     for (let y = -15; y < PW + 6; y += 0.62)
       if (rnd() < 0.86) people.push(new THREE.Matrix4().setPosition(world(end + 3 + r * 0.85, y + rnd() * 0.2, z + 0.35)))
   }
@@ -181,6 +195,33 @@ export function build(id: SportId) {
         pts.push(world(x, m - half, z), world(x, m + half, z), world(side, m - half, z), world(x, m - half, z), world(side, m + half, z), world(x, m + half, z))
       }
       scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), net))
+    } else if (id === 'basketball') {
+      const x = (v: number) => (side ? L - v : v)
+      const post = mat('#23324a')
+      box(0.5, 1.9, 0.5, post, x(-1.6), m, 0.95)
+      tube(world(x(-1.6), m, 1.8), world(x(1.05), m, 3.5), 0.1, post)
+      box(0.05, 1.05, 1.8, new THREE.MeshLambertMaterial({ color: '#eef4fa', transparent: true, opacity: 0.55 }), x(1.2), m, 3.42)
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.02, 8, 24), mat('#e2541b'))
+      ring.rotation.x = Math.PI / 2
+      ring.position.copy(world(x(1.575), m, 3.05))
+      scene.add(ring)
+      const strings: THREE.Vector3[] = []
+      for (let i = 0; i < 12; i++) {
+        const [a, b] = [(i / 12) * Math.PI * 2, ((i + 1) / 12) * Math.PI * 2]
+        strings.push(world(x(1.575) + 0.23 * Math.cos(a), m + 0.23 * Math.sin(a), 3.05), world(x(1.575) + 0.13 * Math.cos(b), m + 0.13 * Math.sin(b), 2.62))
+      }
+      scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(strings), new THREE.LineBasicMaterial({ color: '#ffffff' })))
+    } else if (id === 'tennis') {
+      if (side) continue
+      const [x, out, low] = [L / 2, 0.91, 0.914]
+      tube(world(x, -out), world(x, -out, 1.07), 0.05, mat('#20302a'))
+      tube(world(x, PW + out), world(x, PW + out, 1.07), 0.05, mat('#20302a'))
+      for (const y of [-out, m]) tube(world(x, y, y < 0 ? 1.04 : low), world(x, y < 0 ? m : PW + out, y < 0 ? low : 1.04), 0.035)
+      const cloth: THREE.Vector3[] = []
+      const top = (y: number) => low + (0.126 * Math.abs(y - m)) / (m + out)
+      for (let y = -out; y <= PW + out; y += 0.07) cloth.push(world(x, y, 0), world(x, y, top(y)))
+      for (let z = 0.06; z < 0.9; z += 0.07) cloth.push(world(x, -out, z), world(x, PW + out, z))
+      scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(cloth), new THREE.LineBasicMaterial({ color: '#15191c', transparent: true, opacity: 0.6 })))
     } else {
       const half = id === 'union' ? 2.8 : 2.75
       tube(world(side, m - half), world(side, m - half, 12), 0.08)
@@ -271,12 +312,18 @@ export function build(id: SportId) {
       const stick = part(foreR, new THREE.BoxGeometry(0.045, 0.92, 0.03), mat('#e8e23a'), 0, -0.62, 0.1)
       stick.rotation.x = -0.5
     }
+    if (id === 'tennis') {
+      const grip = part(foreR, new THREE.CylinderGeometry(0.018, 0.018, 0.34, 8), mat('#1b1b1f'), 0, -0.42, 0)
+      const head = part(foreR, new THREE.TorusGeometry(0.13, 0.014, 6, 20), mat('#d8412f'), 0, -0.72, 0)
+      head.scale.y = 1.25
+      grip.castShadow = false
+    }
     scene.add(root)
     return { actor, root, lean, limbs: { legL, legR, shinL, shinR, armL, armR, foreL, foreR }, gait: i, facing: null }
   }
   const figures = play.actors.map(figure)
 
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(id === 'hockey' ? 0.075 : 0.12, 16, 12), mat(id === 'hockey' ? '#f4f23c' : '#ffffff'))
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(id === 'hockey' ? 0.075 : id === 'tennis' ? 0.05 : 0.12, 16, 12), mat(id === 'hockey' ? '#f4f23c' : id === 'tennis' ? '#dcf03a' : id === 'basketball' ? '#d4632a' : '#ffffff'))
   if (id === 'union' || id === 'league') ball.scale.set(1.35, 1, 1)
   ball.castShadow = true
   scene.add(ball)

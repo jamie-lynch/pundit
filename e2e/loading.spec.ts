@@ -7,7 +7,7 @@ test('a brief fault while the demo loads goes unnoticed', async ({ page }) => {
   await page.goto('/')
   await ready(page)
   expect(faults).toBeGreaterThan(1)
-  await expect(page.locator('.clip')).toHaveCount(4)
+  await expect(page.locator('.clip')).toHaveCount(6)
 })
 
 test('if the demo can’t load, it says so and can be tried again', async ({ page }) => {
@@ -19,5 +19,5 @@ test('if the demo can’t load, it says so and can be tried again', async ({ pag
   down = false
   await button(page, 'Try again').click()
   await ready(page)
-  await expect(page.locator('.clip')).toHaveCount(4)
+  await expect(page.locator('.clip')).toHaveCount(6)
 })

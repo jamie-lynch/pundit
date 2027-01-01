@@ -13,6 +13,7 @@ const paths: Record<string, ReactNode> = {
   spot: <><path d="M10 2h4l3.5 16h-11z" fill="currentColor" fillOpacity=".35" stroke="none" /><ellipse cx="12" cy="18" rx="7" ry="3" /></>,
   ring: <ellipse cx="12" cy="13" rx="9" ry="4.5" />,
   link: <><ellipse cx="6" cy="16" rx="3.6" ry="2.2" /><ellipse cx="18" cy="8" rx="3.6" ry="2.2" /><path d="M9 14.2l6-4.2" /></>,
+  trail: <><path d="M4 20c1-6 6-3 8-7" strokeDasharray="3 3" /><circle cx="15" cy="8" r="4" fill="currentColor" stroke="none" /></>,
   text: <path d="M5 6V4h14v2M12 4v16M9 20h6" />,
   undo: <path d="M8 5 4 9l4 4M4 9h9a6 6 0 0 1 0 12h-3" />,
   redo: <path d="M16 5l4 4-4 4M20 9h-9a6 6 0 0 0 0 12h3" />,

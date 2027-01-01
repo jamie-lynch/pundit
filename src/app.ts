@@ -8,7 +8,7 @@ import { defaultLook, newId, unpack, type Clip, type Ink, type Item, type Kind, 
 import { FIRST_CUT, MOST_TRACKED } from './limits.ts'
 import { Output } from './output.ts'
 import { apply, homography, type Mat3, type Pt } from './pitch/geometry.ts'
-import { sports, type PitchSize, type SportId } from './pitch/sports.ts'
+import { sports, viewOf, type PitchSize, type SportId, type View } from './pitch/sports.ts'
 import { Player } from './player.ts'
 import { sceneOf, shownAt, type Glance } from './scene.ts'
 import * as storage from './storage.ts'
@@ -31,6 +31,8 @@ export interface Lining {
   frame: number
   sport: SportId
   size: PitchSize
+  /** Which way up the plan is, to match the picture. */
+  view: View
   marks: Mark[]
   /** The landmark waiting to be pointed at. */
   active: string | null
@@ -620,7 +622,7 @@ export class App {
     const h = clip.height / clip.width
     // Start from what is already there, if anything, so a small slip only needs a small fix.
     const inView = now ? sports[sport].landmarks(size).map((l) => ({ id: l.id, at: apply(now, l.at) })).filter((m) => m.at[0] > 0.02 && m.at[0] < 0.98 && m.at[1] > 0.02 && m.at[1] < h - 0.02) : []
-    this.store.set({ lining: { frame, sport, size, marks: spread(inView, 6), active: null, rough: null, snapped: null, snap: true }, selected: null })
+    this.store.set({ lining: { frame, sport, size, view: now ? viewOf(now, size) : sports[sport].view, marks: spread(inView, 6), active: null, rough: null, snapped: null, snap: true }, selected: null })
     this.relined()
   }
   setLining(change: Partial<Lining>): void {
@@ -629,6 +631,7 @@ export class App {
     const next = { ...lining, ...change }
     if (change.sport && change.sport !== lining.sport) {
       next.size = sports[change.sport].size
+      next.view = sports[change.sport].view
       next.marks = []
       next.active = null
     }

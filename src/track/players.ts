@@ -1,6 +1,6 @@
 /** Finds players as shapes that aren't the colour of the pitch and are the right size for where they stand. */
 import { apply, inv, project, projectPath, type Mat3, type Pt } from '../pitch/geometry.ts'
-import type { PitchSize, Marking } from '../pitch/sports.ts'
+import type { PitchSize, Marking, Sport } from '../pitch/sports.ts'
 import { samplePoints } from './lines.ts'
 import type { Rgba } from './image.ts'
 
@@ -10,6 +10,8 @@ export interface Turf {
   colours: (readonly [number, number])[]
   /** How far from those colours still counts as pitch. */
   within: number
+  /** The same for each colour by itself, on floors where one limit doesn't suit them all. */
+  each?: number[]
 }
 export interface Player {
   /** Between the feet, in pixels. */
@@ -24,13 +26,17 @@ export interface Player {
 export interface Ground {
   size: PitchSize
   inGoal: number
+  runOff: Sport['runOff']
+  floors: number
   markings: readonly Marking[]
 }
 
-const OUT = 3
+export const groundOf = (sport: Sport, size: PitchSize): Ground => ({ size, inGoal: sport.inGoal, runOff: sport.runOff, floors: sport.floors, markings: sport.markings(size) })
 
-function pitchArea({ size, inGoal }: Ground, extra: number): Pt[] {
-  const [a, b] = [-inGoal - extra, size.length + inGoal + extra]
+/** The pitch, everywhere people play around it, and a little more. */
+function pitchArea({ size, inGoal, runOff }: Ground, more: number): Pt[] {
+  const [far, extra] = [inGoal + runOff.ends + more, runOff.sides + more]
+  const [a, b] = [-far, size.length + far]
   return [
     [a, -extra],
     [b, -extra],
@@ -39,8 +45,15 @@ function pitchArea({ size, inGoal }: Ground, extra: number): Pt[] {
   ]
 }
 
-export const inPlay = ([x, y]: Pt, { size, inGoal }: Ground): boolean =>
-  x > -inGoal - 1.5 && x < size.length + inGoal + 1.5 && y > -1.5 && y < size.width + 1.5
+export const inPlay = ([x, y]: Pt, { size, inGoal, runOff: { ends, sides } }: Ground): boolean =>
+  x > -inGoal - ends && x < size.length + inGoal + ends && y > -sides && y < size.width + sides
+
+/** How unlike the pitch a colour is, given as shares of red and green. Under 1 is pitch. */
+export function unlike({ colours, within, each }: Turf, r: number, g: number): number {
+  let d = Infinity
+  for (let i = 0; i < colours.length; i++) d = Math.min(d, Math.hypot(r - colours[i]![0], g - colours[i]![1]) / (each?.[i] ?? within))
+  return d
+}
 
 /** Average colour of the upper body, leaving out the grass around it. */
 export function shirtColour({ width: w, height: h, data }: Rgba, turf: Turf, x: number, y: number, tall: number, wide: number): [number, number, number] {
@@ -50,7 +63,7 @@ export function shirtColour({ width: w, height: h, data }: Rgba, turf: Turf, x: 
       const k = (j * w + i) * 4
       const [cr, cg, cb] = [data[k]!, data[k + 1]!, data[k + 2]!]
       const sum = cr + cg + cb + 1
-      if (turf.colours.some(([tr, tg]) => Math.hypot(cr / sum - tr, cg / sum - tg) < turf.within)) continue
+      if (unlike(turf, cr / sum, cg / sum) < 1) continue
       r += cr
       g += cg
       b += cb
@@ -59,6 +72,9 @@ export function shirtColour({ width: w, height: h, data }: Rgba, turf: Turf, x: 
   n ||= 1
   return [r / n, g / n, b / n]
 }
+
+/** Redder than green and greener than blue, as skin, wood and clay all are. */
+const warm = ([r, g]: readonly [number, number]) => r > g && g > 1 - r - g
 
 /** Which pixels are inside a shape. */
 function inside(shape: readonly Pt[], width: number, height: number): Uint8Array {
@@ -79,9 +95,9 @@ function inside(shape: readonly Pt[], width: number, height: number): Uint8Array
   return out
 }
 
-/** The commonest colour on the pitch, and a second one if there is plenty of it. */
+/** The commonest colour on the pitch, and another one or two if there is plenty of them. */
 export function findTurf({ width, height, data }: Rgba, h: Mat3 | null, ground: Ground | null): Turf {
-  const area = h && ground ? inside(projectPath(h, pitchArea(ground, OUT), true), width, height) : null
+  const area = h && ground ? inside(projectPath(h, pitchArea(ground, 1.5), true), width, height) : null
   const N = 64
   const count = new Float32Array(N * N)
   let total = 0
@@ -96,10 +112,10 @@ export function findTurf({ width, height, data }: Rgba, h: Mat3 | null, ground: 
       total++
     }
   const near = (c: number, d: number) => Math.hypot(((c / N) | 0) - ((d / N) | 0), (c % N) - (d % N))
-  const peak = (skip: number | null) => {
+  const peak = (skip: readonly number[]) => {
     let [best, most] = [0, -1]
     for (let i = 0; i < count.length; i++)
-      if (count[i]! > most && (skip === null || near(i, skip) > 6)) {
+      if (count[i]! > most && skip.every((c) => near(i, c) > 6)) {
         best = i
         most = count[i]!
       }
@@ -113,13 +129,37 @@ export function findTurf({ width, height, data }: Rgba, h: Mat3 | null, ground: 
     return { cell: best, colour: [r / n / N, g / n / N] as const, share: n / (total || 1) }
   }
   if (!total) return { colours: [[0.28, 0.5]], within: 0.07 }
-  const first = peak(null)
-  const second = peak(first.cell)
+  const first = peak([])
   // White, grey and black all sit at a third each. Anything over a third of the way there isn't pitch.
   const grey = (c: readonly [number, number]) => Math.hypot(c[0] - 1 / 3, c[1] - 1 / 3)
   const colours = [first.colour]
-  if (second.share > 0.02 && grey(second.colour) > 0.06) colours.push(second.colour)
-  return { colours, within: Math.max(0.03, 0.36 * Math.min(...colours.map(grey))) }
+  const used = [first.cell]
+  for (let n = 1; n < (ground?.floors ?? 2); n++) {
+    const next = peak(used)
+    used.push(next.cell)
+    if (next.share > 0.02 && grey(next.colour) > 0.06) colours.push(next.colour)
+  }
+  const wide = Math.max(0.03, 0.36 * Math.min(...colours.map(grey)))
+  // Nobody is the colour of grass, so there is room to spare. But skin is close to wood and clay, so allow those only as much as they really vary.
+  if (!colours.some(warm)) return { colours, within: wide }
+  const gaps: number[][] = colours.map(() => [])
+  for (let y = 0; y < height; y += 3)
+    for (let x = 0; x < width; x += 3) {
+      const i = y * width + x
+      if (area && !area[i]) continue
+      const [r, g, b] = [data[i * 4]!, data[i * 4 + 1]!, data[i * 4 + 2]!]
+      const sum = r + g + b + 1
+      if (sum < 90) continue
+      const d = colours.map((c) => Math.hypot(r / sum - c[0], g / sum - c[1]))
+      const k = d.indexOf(Math.min(...d))
+      if (d[k]! < 0.05) gaps[k]!.push(d[k]!)
+    }
+  const each = colours.map((c, k) => {
+    const most = Math.max(0.03, 0.36 * grey(c))
+    const list = gaps[k]!.sort((p, q) => p - q)
+    return warm(c) ? Math.min(most, Math.max(0.018, 2 * (list[Math.floor(list.length * 0.9)] ?? 0))) : most
+  })
+  return { colours, within: Math.min(...each), each }
 }
 
 /** Pixels that aren't pitch. */
@@ -129,10 +169,8 @@ function standsOut({ data }: Rgba, area: Uint8Array, turf: Turf): Uint8Array {
     if (!area[i]) continue
     const [r, g, b] = [data[j]!, data[j + 1]!, data[j + 2]!]
     const sum = r + g + b + 1
-    let d = 1
-    for (const [tr, tg] of turf.colours) d = Math.min(d, Math.hypot(r / sum - tr, g / sum - tg))
     // Very dark pixels have unreliable colour, so they need to be further off.
-    if (d > turf.within * (sum < 90 ? 1.5 : 1)) out[i] = 1
+    if (unlike(turf, r / sum, g / sum) > (sum < 90 ? 1.5 : 1)) out[i] = 1
   }
   return out
 }
@@ -154,7 +192,7 @@ export function sizeAt(h: Mat3, back: Mat3, at: Pt): [number, number] {
 export function findPlayers(image: Rgba, h: Mat3, ground: Ground, turf: Turf): Player[] {
   const { width: w, height } = image
   const back = inv(h)
-  const area = inside(projectPath(h, pitchArea(ground, OUT - 1), true), w, height)
+  const area = inside(projectPath(h, pitchArea(ground, 0.5), true), w, height)
   const mask = standsOut(image, area, turf)
 
   // Take the painted lines out, then close the gaps that leaves in anyone standing on one.

@@ -23,6 +23,8 @@ export interface Path {
 export interface TurfColour {
   colours: (readonly [number, number])[]
   within: number
+  /** A limit for each colour, where one doesn't suit them all. */
+  each?: number[]
 }
 export interface Tracking {
   /** Source frame of `camera[0]`. */
@@ -42,7 +44,7 @@ export interface Follow {
   anchors: { frame: number; path: number | null; at: Pt }[]
 }
 
-export type Kind = 'arrow' | 'freeArrow' | 'line' | 'curve' | 'area' | 'pen' | 'distance' | 'offside' | 'spot' | 'ring' | 'link' | 'text'
+export type Kind = 'arrow' | 'freeArrow' | 'line' | 'curve' | 'area' | 'pen' | 'distance' | 'offside' | 'spot' | 'ring' | 'link' | 'trail' | 'text'
 export type Ink = 'main' | 'second' | 'white'
 
 export interface Item {
@@ -57,6 +59,8 @@ export interface Item {
   text: string
   /** Drawn over the players instead of behind them. */
   over: boolean
+  /** For a trail: how many seconds of someone's path it shows. */
+  seconds?: number
   /** Source frame it was drawn on. */
   frame: number
   /** When it shows in the finished clip, in seconds. No end means until the clip finishes. */

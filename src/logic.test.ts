@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anchorAt, cameraAt, correct, whereIs } from './follow.ts'
+import { anchorAt, cameraAt, correct, trailOf, whereIs } from './follow.ts'
 import { pack, unpack, type Clip, type Item, type Tracking } from './model.ts'
 import { ribbon, tidy } from './draw/shapes.ts'
 import type { Pt } from './pitch/geometry.ts'
@@ -88,6 +88,16 @@ describe('following', () => {
     expect(whereIs(fixed, tracking, 14).at).toEqual([4, 0])
     expect(whereIs(fixed, tracking, 20)).toMatchObject({ at: [10, 0], strength: 1 })
   })
+  it('shows where someone has been, and never joins two people up', () => {
+    expect(trailOf(first, tracking, 14, 3)).toEqual([[1, 0], [2, 0], [3, 0], [4, 0]])
+    // It can't start before the player was found.
+    expect(trailOf(first, tracking, 12, 50)).toHaveLength(3)
+    const other = correct(first, { frame: 17, path: 1, at: [7, 0] })
+    expect(trailOf(other, tracking, 20, 50).at(-1)).toEqual([10, 0])
+    const far = { ...tracking, paths: tracking.paths.map((p) => (p.id === 1 ? { ...p, points: p.points.map((q) => ({ ...q, at: [q.at[0] + 20, 0] as Pt })) } : p)) }
+    expect(trailOf(other, far, 20, 50).every((p) => p[0] >= 20)).toBe(true)
+    expect(trailOf({ anchors: [{ frame: 0, path: null, at: [1, 1] }] }, tracking, 14, 10)).toEqual([])
+  })
   it('stays on the spot when nobody is near', () => {
     expect(anchorAt([], 5, [30, 30])).toEqual({ frame: 5, path: null, at: [30, 30] })
   })
@@ -120,6 +130,10 @@ describe('lines', () => {
 })
 
 describe('Touchline clip lists', () => {
+  it('reads tennis, which has sets instead of minutes', () => {
+    const csv = 'Recording,In,Out,Moment,Set,Games,Points,Server,Action,Point to,Won,Highlight,Note\n,10:48:15:00,10:48:40:00,10:48:30:00,2,1–2,,Vale,"Winner, Lindqvist",Lindqvist,Break of serve,,\n'
+    expect(readClipList(csv)).toMatchObject({ sport: 'tennis', clips: [{ name: 'Set 2, Winner, Lindqvist, break of serve' }] })
+  })
   const csv = '\uFEFFRecording,In,Out,Moment,Minute,Clock,Period,Team,Action,Number,Player,Home score,Away score,Highlight,Note\r\nMain,00:12:05:10,00:12:30:10,00:12:20:10,12,11:42,First half,Harbour,Try,14,"O\'Neill, Sam",5,0,Yes,"Say ""wow"""\r\nMain,,,,14,,First half,Harbour,Yellow card,,,,,,\r\n'
   it('reads the CSV, skipping entries with no place in the video', () => {
     const { clips } = readClipList(csv)

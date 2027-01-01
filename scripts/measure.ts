@@ -18,7 +18,7 @@ import { snap } from '../src/track/lines.ts'
 import { linkPlayers } from '../src/track/link.ts'
 import { random } from '../src/track/motion.ts'
 import { findPeople, toPlayers } from '../src/track/model.ts'
-import { findPlayers, findTurf, type Player, type Turf } from '../src/track/players.ts'
+import { findPlayers, findTurf, groundOf, type Player, type Turf } from '../src/track/players.ts'
 
 ort.env.wasm.numThreads = 1
 const session = await ort.InferenceSession.create(readFileSync('public/models/yolox_nano.onnx'))
@@ -66,7 +66,7 @@ for (const id of list.length ? list : (Object.keys(sports) as SportId[])) {
     file = out
   }
   const markings = sport.markings(sport.size)
-  const ground = { size: sport.size, inGoal: sport.inGoal, markings }
+  const ground = groundOf(sport, sport.size)
 
   const began = performance.now()
   const surveyor = new Surveyor()

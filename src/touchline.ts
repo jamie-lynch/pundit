@@ -59,7 +59,7 @@ export function rateOf(list: ClipList, recording: number): number {
   return over || recording > 40 ? 50 : 25
 }
 
-const sportNames: Record<string, SportId> = { football: 'football', rugby: 'union', league: 'league', hockey: 'hockey' }
+const sportNames: Record<string, SportId> = { football: 'football', rugby: 'union', league: 'league', hockey: 'hockey', basketball: 'basketball', tennis: 'tennis' }
 
 export function readClipList(text: string): ClipList {
   const wrong = new Error('This isn’t a Touchline clip list. In Touchline, open the match’s Review page and choose “Clip list, CSV”.')
@@ -71,18 +71,20 @@ export function readClipList(text: string): ClipList {
       throw wrong
     }
     if (!Array.isArray(data.log)) throw wrong
-    type Row = { event: { type: string; team?: string; player?: number }; clip?: { use?: boolean } | null; video?: { recording?: string; in?: string | null; out?: string | null } | null; score?: { home: number; away: number } | null; highlight?: string | null }
+    type Row = { what?: string; event: { type: string; team?: string; player?: number }; clip?: { use?: boolean } | null; video?: { recording?: string; in?: string | null; out?: string | null } | null; score?: { home: number; away: number } | null; highlight?: string | null }
     const clips = (data.log as Row[]).flatMap((r) => {
       if (!r.clip?.use || !r.video?.in || !r.video.out) return []
       const team = r.event.team ? (data.match?.teams?.[r.event.team]?.name ?? '') : ''
       const what = r.event.type.replace(/([A-Z])/g, ' $1').toLowerCase()
-      return [{ recording: r.video.recording ?? '', from: r.video.in, to: r.video.out, name: tidy([team, what].filter(Boolean).join(', ')), note: r.highlight ?? '' }]
+      return [{ recording: r.video.recording ?? '', from: r.video.in, to: r.video.out, name: tidy(r.what ?? [team, what].filter(Boolean).join(', ')), note: r.highlight ?? '' }]
     })
     return { clips, fps: data.video?.fps ?? null, sport: sportNames[data.match?.sport ?? ''] ?? null }
   }
   const [head, ...rows] = parseCsv(text)
   const at = (name: string) => head?.indexOf(name) ?? -1
   if (at('In') < 0 || at('Out') < 0 || at('Action') < 0) throw wrong
+  // Only tennis lists say who was serving.
+  const tennis = at('Server') >= 0
   const clips = rows.flatMap((r) => {
     const get = (name: string) => r[at(name)]?.trim() ?? ''
     if (!get('In') || !get('Out')) return []
@@ -92,10 +94,10 @@ export function readClipList(text: string): ClipList {
       recording: get('Recording'),
       from: get('In'),
       to: get('Out'),
-      name: tidy([minute && `${minute.replace(/['’]$/, '')}′`, [get('Team'), get('Action').toLowerCase()].filter(Boolean).join(' '), who].filter(Boolean).join(' ')),
+      name: tennis ? tidy([get('Set') && `Set ${get('Set')}`, get('Action'), get('Won').toLowerCase()].filter(Boolean).join(', ')) : tidy([minute && `${minute.replace(/['’]$/, '')}′`, [get('Team'), get('Action').toLowerCase()].filter(Boolean).join(' '), who].filter(Boolean).join(' ')),
       note: get('Note'),
     }]
   })
-  return { clips, fps: null, sport: null }
+  return { clips, fps: null, sport: tennis ? 'tennis' : null }
 }
 const tidy = (s: string) => s.replace(/\s+/g, ' ').trim().replace(/^./, (c) => c.toUpperCase())

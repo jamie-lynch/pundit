@@ -6,7 +6,7 @@ import { newId, type Item, type Kind } from './model.ts'
 import { apply, dist, inv, project, projectPath, type Mat3, type Pt } from './pitch/geometry.ts'
 
 /** Tools that pick out a player. */
-export const onPlayers: readonly Kind[] = ['spot', 'ring', 'link']
+export const onPlayers: readonly Kind[] = ['spot', 'ring', 'link', 'trail']
 /** Tools that need to know where the pitch is. */
 export const needPitch: readonly Kind[] = ['distance', 'offside']
 export const byDragging: readonly Kind[] = ['arrow', 'line', 'distance', 'freeArrow', 'pen']
@@ -105,6 +105,10 @@ export class Pointer {
     const who = item.space === 'pitch' ? this.personAt(p) : null
     const at = who ?? this.place(p, item.space)
     if (!at) return
+    if (item.kind === 'trail' && !(who && app.people().some((q) => q.at === who && q.path !== null))) {
+      app.say(app.clip?.tracking ? 'Tap a player to show where they have been.' : 'A trail needs the players tracked. You can do that in Prepare.', true)
+      return
+    }
     const follow = { anchors: [anchorAt(who ? this.people(item.space) : [], item.frame, at, 0.5)] }
     if (item.kind !== 'link') {
       // Tapping the same player again takes it off.

@@ -19,6 +19,8 @@ export interface Play {
   kit: { home: [string, string]; away: [string, string]; homeKeeper: string; awayKeeper: string }
   grass: [string, string]
   surround: string
+  /** Colour of a painted key. */
+  key?: string
   light: { sun: number; sky: number; angle: [number, number, number] }
 }
 
@@ -210,7 +212,68 @@ const hockey: Play = {
   light: { sun: 2.5, sky: 1.6, angle: [35, 60, 20] },
 }
 
-export const plays: Record<SportId, Play> = { football, union, league, hockey }
+/** A screen at the top, a drive that pulls in the corner defender, and a three from the near corner. */
+const basketball: Play = {
+  sport: 'basketball',
+  seconds: 10,
+  stand: [15, 15, 8.5],
+  camera: [
+    [0, 17.5, 6.6, 23],
+    [3, 20.6, 6.4, 24],
+    [6, 22.4, 6, 23.5],
+    [10, 22.6, 6.2, 23.5],
+  ],
+  ball: [
+    [0, 16.4, 8, 0.8], [1.6, 17.2, 7.4, 0.8], [3, 20.2, 4.9, 0.8], [4.5, 23.2, 6, 1], [5.1, 26, 0.9, 1.3], [5.8, 26.1, 0.8, 1.9],
+    [6.1, 26.1, 1.4, 3], [6.7, 26.3, 4.8, 4.6], [7.3, 26.4, 7.4, 3.1], [7.8, 26.5, 7.5, 0.2], [10, 26.6, 8, 0.1],
+  ],
+  actors: [
+    h(4, [[0, 16, 8.3], [1.6, 16.8, 7.7], [3, 19.8, 5.2], [4.5, 23, 6.2], [7, 24, 7], [10, 20, 8]]),
+    h(15, [[0, 21.4, 9.4], [1.5, 18.8, 6.6], [2.8, 18.9, 6.4], [4.4, 23.6, 8.8], [7.4, 25.4, 8.6], [10, 22, 9]]),
+    h(8, [[0, 25.2, 13.8], [10, 25.4, 13.6]]),
+    h(11, [[0, 24.6, 1.6], [3, 26, 0.7], [6.3, 26.1, 0.7], [10, 23, 2.4]]),
+    h(23, [[0, 20, 12.4], [5, 20.6, 11.6], [10, 20, 11]]),
+    a(5, [[0, 17.6, 7.7], [1.6, 18, 7], [2.8, 19.4, 6.3], [4.5, 22.2, 7], [7, 24.6, 6.4], [10, 22, 6]]),
+    a(14, [[0, 22.6, 8.8], [1.6, 20.4, 6.6], [3.4, 21.8, 6.2], [4.5, 24.2, 6.4], [7.3, 25.6, 7], [10, 23, 7.6]]),
+    a(9, [[0, 25, 11.8], [5, 25.4, 10.6], [10, 25, 11]]),
+    a(20, [[0, 24.8, 3], [3, 25.4, 3], [4.5, 25, 5], [6, 25.8, 2.2], [7.5, 25.6, 4], [10, 23.4, 4]]),
+    a(33, [[0, 21.6, 11], [5, 22.6, 9.8], [10, 21.6, 10]]),
+    ref([[0, 13.4, 3.4], [4, 16, 3], [10, 16.6, 3.4]]),
+    ref([[0, 27.6, 4.6], [10, 27.4, 11]]),
+  ],
+  kit: { home: ['#f4f4f1', '#f4f4f1'], away: ['#7a1f3d', '#7a1f3d'], homeKeeper: '#f4f4f1', awayKeeper: '#7a1f3d' },
+  grass: ['#c99a62', '#c5955d'],
+  surround: '#1f4d7a',
+  key: '#1f4d7a',
+  light: { sun: 1.5, sky: 2.3, angle: [-10, 60, 12] },
+}
+
+/** Pulled wide to one side and then the other, before coming in to finish it at the net. Filmed from behind. */
+const tennis: Play = {
+  sport: 'tennis',
+  seconds: 10,
+  stand: [-20, -5.485, 10],
+  camera: [
+    [0, 6.4, 5.3, 24],
+    [5, 6.6, 5.7, 23.6],
+    [10, 7, 5.5, 23.6],
+  ],
+  ball: [
+    [0, 24, 4.6, 1], [0.6, 11.9, 3.4, 1.5], [1.1, 3.4, 2, 0.1], [1.35, -0.8, 1.2, 0.9], [2, 11.9, 4.2, 1.6], [2.6, 20.6, 6.6, 0.1], [2.85, 24, 7.6, 0.9],
+    [3.5, 11.9, 8.4, 1.5], [4.05, 4, 9.6, 0.1], [4.35, -0.2, 10.4, 0.9], [5.1, 11.9, 7.6, 2], [5.9, 21.6, 4, 0.1], [6.2, 24.4, 3, 0.9],
+    [6.8, 11.9, 4.6, 1.4], [7.1, 7.6, 5.4, 1.2], [7.5, 15, 7.6, 1], [7.9, 20, 9.4, 0.1], [8.6, 29, 12, 0.6], [10, 30, 12.4, 0.1],
+  ],
+  actors: [
+    h(0, [[0, -1, 5.4], [1.2, -1.2, 1.9], [1.7, -0.9, 2.1], [3, -0.6, 6], [4.2, -0.6, 9.7], [4.7, 0.2, 9.5], [6, 4, 7], [7.1, 7.2, 5.8], [8, 8.2, 6.2], [10, 7, 6]]),
+    a(0, [[0, 24.6, 5.2], [1.4, 24.4, 5.6], [2.8, 24.6, 7.1], [4, 24.4, 6], [6.1, 25, 3.6], [6.8, 24.6, 4.4], [8, 24, 8.2], [10, 24.6, 9]]),
+  ],
+  kit: { home: ['#f5f5f2', '#f5f5f2'], away: ['#1d2f5e', '#15181f'], homeKeeper: '#f5f5f2', awayKeeper: '#1d2f5e' },
+  grass: ['#b4603a', '#b4603a'],
+  surround: '#ab5935',
+  light: { sun: 2.4, sky: 1.6, angle: [-18, 50, 26] },
+}
+
+export const plays: Record<SportId, Play> = { football, union, league, hockey, basketball, tennis }
 
 /** Position along a path at a time, moving smoothly through each point without overshooting. */
 export function along(path: Path, t: number): [number, number, number] {

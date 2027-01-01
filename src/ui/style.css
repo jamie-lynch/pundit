@@ -125,9 +125,11 @@ aside h2.title { font-size: 1.25rem; line-height: 1.2; }
 .chosen .inks button { border-color: var(--bg); }
 
 .plan { width: 100%; background: #234a2c; border-radius: 4px; touch-action: manipulation; }
-.plan polyline { fill: none; stroke: #fff; stroke-width: 0.35; opacity: 0.85; pointer-events: none; }
+.plan[data-view=end] { display: block; width: auto; max-width: 100%; max-height: 420px; margin-inline: auto; }
+.plan polyline { fill: none; stroke: #fff; stroke-width: var(--w); opacity: 0.85; pointer-events: none; }
 .spot { cursor: pointer; }
-.spot circle { fill: #141412; stroke: #fff; stroke-width: 0.35; }
+.plan .net { stroke-width: calc(var(--w) * 2); opacity: 0.45; }
+.spot circle { fill: #141412; stroke: #fff; stroke-width: var(--w); }
 .spot .hit { fill: transparent; stroke: none; }
 .spot[data-done='true'] circle:not(.hit) { fill: #fff; }
 .spot[aria-pressed='true'] circle:not(.hit) { fill: var(--main); stroke: #141412; }

@@ -17,6 +17,8 @@ interface Sample {
   until: number
   ink?: Item['ink']
   text?: string
+  /** For a trail: how many seconds it shows. */
+  back?: number
 }
 const samples: Record<SportId, { name: string; note: string; freeze: number; seconds: number; items: Sample[] }> = {
   football: {
@@ -91,6 +93,29 @@ const samples: Record<SportId, { name: string; note: string; freeze: number; sec
       { kind: 'arrow', points: [[1, 9.4], [20.6, 2.8]], after: 3.6, until: 1.4 },
     ],
   },
+  cricket: {
+    name: 'Through the covers',
+    note: 'Cricket. A good-length ball outside off stump, driven into the gap between cover and mid-off.',
+    freeze: 126,
+    seconds: 6,
+    items: [
+      { kind: 'distance', points: [[14.6, 1.95], [20.12, 1.95]], after: 0, until: 0.6, ink: 'white' },
+      { kind: 'link', on: [[3.1, 23.8], [-5.2, 19.9]], after: 1.4, until: 0.8, ink: 'second' },
+      { kind: 'arrow', points: [[16.6, 3.3], [1, 19]], after: 2.6, until: 1.4 },
+      { kind: 'spot', on: [[13.9, 2]], after: 3.6, until: 3 },
+    ],
+  },
+  dressage: {
+    name: 'Is the circle round?',
+    note: 'Dressage. A 20-metre circle in canter that starts well, then falls in.',
+    freeze: 226,
+    seconds: 6,
+    items: [
+      { kind: 'trail', on: [[22.7, 7.4]], after: 0, until: 0.9, back: 9 },
+      { kind: 'circle', points: [[30, 10], [40, 10]], after: 1.4, until: 0.9, ink: 'white' },
+      { kind: 'arrow', points: [[26.2, 15.7], [24.7, 18]], after: 2.8, until: 0.9, ink: 'second' },
+    ],
+  },
 }
 
 export function demoClip(sport: SportId, tracking: Tracking, base: string): Clip {
@@ -104,7 +129,7 @@ export function demoClip(sport: SportId, tracking: Tracking, base: string): Clip
   const from = timeOf(clip, s.freeze)
   const people = peopleAt(tracking, s.freeze)
   clip.items = s.items.map((i, n) => ({
-    id: `${sport}-${n}`, kind: i.kind, space: 'pitch', points: i.points ?? [], ink: i.ink ?? 'main', filled: i.kind === 'area', text: i.text ?? '', over: false, frame: s.freeze,
+    id: `${sport}-${n}`, kind: i.kind, space: 'pitch', points: i.points ?? [], ink: i.ink ?? 'main', filled: i.kind === 'area', text: i.text ?? '', ...(i.back && { seconds: i.back }), over: false, frame: s.freeze,
     follow: (i.on ?? []).map((at) => ({ anchors: [anchorAt(people, s.freeze, at)] })),
     start: from + i.after,
     end: Math.min(lengthOf(clip), from + s.seconds + i.until),

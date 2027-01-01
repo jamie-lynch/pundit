@@ -6,17 +6,22 @@ export interface Actor {
   team: 'home' | 'away' | 'homeKeeper' | 'awayKeeper' | 'referee'
   number: number
   path: Path
+  /** Cricket only: when they let go of the ball, or hit it. */
+  bowls?: number
+  bats?: number | true
+  /** A rider, with their horse. */
+  horse?: true
 }
 export interface Play {
   sport: SportId
   seconds: number
   actors: Actor[]
-  ball: Path
+  ball: Path | null
   /** Time, where the camera points along and across the pitch, and its vertical field of view. */
   camera: [number, number, number, number][]
   /** Camera position: along the pitch, metres back from the near touchline, height. */
   stand: [number, number, number]
-  kit: { home: [string, string]; away: [string, string]; homeKeeper: string; awayKeeper: string }
+  kit: { home: [string, string]; away: [string, string]; homeKeeper: string; awayKeeper: string; referee?: string }
   grass: [string, string]
   surround: string
   /** Colour of a painted key. */
@@ -273,7 +278,72 @@ const tennis: Play = {
   light: { sun: 2.4, sky: 1.6, angle: [-18, 50, 26] },
 }
 
-export const plays: Record<SportId, Play> = { football, union, league, hockey, basketball, tennis }
+/** A good-length ball driven between cover and mid-off for one. Filmed from behind the bowler. */
+const cricket: Play = {
+  sport: 'cricket',
+  seconds: 10,
+  stand: [-70, -1.5, 16],
+  camera: [
+    [0, 11, 1.8, 12.6],
+    [3.4, 12, 2.6, 12.6],
+    [5, 8, 9, 14],
+    [6.6, 1, 15.6, 16.4],
+    [8.6, 9, 10, 15],
+    [10, 11, 7, 14],
+  ],
+  ball: [
+    [0, -17.8, 3, 1.1], [2.5, -2, 2.1, 1.3], [3, 1.3, 2, 2.1], [3.42, 14.6, 1.95, 0], [3.58, 18, 1.9, 0.5],
+    [4.6, 3, 17, 0], [5.4, -3, 22.9, 0], [6.3, -5.8, 25.6, 0], [7.3, -5.2, 25, 1.7], [8.15, 6, 15.6, 4.4], [8.9, 21, 2.2, 0.9], [10, 20.6, 2, 1],
+  ],
+  actors: [
+    { ...h(9, [[0, -18, 3.2], [2.6, -1.5, 2.35], [3, 0.9, 2.3], [3.6, 3.6, 2.6], [4.5, 5.6, 4], [7, 4, 7.6], [10, 1, 6]]), bowls: 3 },
+    h(1, [[0, 31, 2.3], [3.7, 31, 2.2], [6.2, 22, 2.2], [10, 21, 2]]),
+    h(7, [[0, 32, 4.9], [4, 32, 5], [10, 28, 5.4]]),
+    h(4, [[0, 19, 26], [3.6, 18.6, 25.4], [6.4, 12, 24], [10, 13, 23]]),
+    h(11, [[0, 9.6, 21.6], [3.6, 9.2, 21], [5, 3, 23.6], [7, 0, 26], [10, 1, 25]]),
+    h(8, [[0, -3, 13.5], [3.6, -2.8, 13.5], [5, -5.4, 19.4], [6.3, -5.9, 25.1], [7.6, -5.2, 24.8], [10, -4, 23]]),
+    h(5, [[0, -3, -12], [3.6, -2.4, -11.6], [7, 1.4, -5], [10, 1, -4]]),
+    h(6, [[0, 9, -18], [3.6, 9.4, -17], [7, 12, -11], [10, 13, -10]]),
+    h(3, [[0, 19.4, -23], [4, 19.4, -22], [10, 20, -14]]),
+    h(2, [[0, 52, -36], [10, 48, -33]]),
+    h(10, [[0, 55, 34], [4, 55, 34], [10, 47, 31]]),
+    { ...a(18, [[0, 18.6, 1.25], [3.35, 18.6, 1.25], [3.58, 18.3, 1.35], [3.95, 18.2, 1.4], [7, 1, 3.6], [8, -1, 4], [10, 0, 4]]), bats: 3.58 },
+    { ...a(22, [[0, 0.5, -0.4], [2.8, 1.1, -0.4], [3.6, 2.4, -0.5], [4, 3.5, -0.5], [7, 19.4, -0.6], [8, 21, -0.8], [10, 19, -1]]), bats: true },
+    ref([[0, -1.7, 1.5], [3.8, -1.7, 1.4], [5.4, -2.4, -1.4], [10, -2.4, -1.6]]),
+    ref([[0, 19, -19], [10, 19, -19]]),
+  ],
+  kit: { home: ['#1d4a9c', '#1d4a9c'], away: ['#b8292f', '#b8292f'], homeKeeper: '#1d4a9c', awayKeeper: '#b8292f', referee: '#e4e6ea' },
+  grass: ['#4a8a3c', '#549745'],
+  surround: '#3f7535',
+  light: { sun: 2.5, sky: 1.6, angle: [-30, 50, 34] },
+}
+
+/** Points round a circle that starts well and then cuts a corner. Radius is out to the middle of the horse. */
+const canter: Path = [9.1, 9.1, 9.1, 9.1, 9.1, 8.9, 7.9, 6.9, 6.7, 7.3, 8.5, 9.1, 9.1].map((r, i) => {
+  const turn = (-100 + i * 27.5) * (Math.PI / 180)
+  return [(i * 10) / 12, 30 + r * Math.cos(turn), 10 + r * Math.sin(turn)]
+})
+
+/** A 20 metre circle in canter at B, which falls in on the far side. */
+const dressage: Play = {
+  sport: 'dressage',
+  seconds: 10,
+  stand: [35, 40, 17],
+  camera: [
+    [0, 32.4, 11.4, 17.4],
+    [3, 34.4, 11.6, 17],
+    [6, 33.4, 11.8, 17],
+    [10, 32.4, 11.4, 17.4],
+  ],
+  ball: null,
+  actors: [{ team: 'home', number: 0, path: canter, horse: true }],
+  kit: { home: ['#15171d', '#f0efe9'], away: ['#15171d', '#f0efe9'], homeKeeper: '#15171d', awayKeeper: '#15171d' },
+  grass: ['#c6b18a', '#c3ae86'],
+  surround: '#56863f',
+  light: { sun: 2.5, sky: 1.6, angle: [-28, 46, 20] },
+}
+
+export const plays: Record<SportId, Play> = { football, union, league, hockey, basketball, tennis, cricket, dressage }
 
 /** Position along a path at a time, moving smoothly through each point without overshooting. */
 export function along(path: Path, t: number): [number, number, number] {

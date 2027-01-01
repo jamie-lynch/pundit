@@ -18,11 +18,14 @@ export function followCamera(
   lines: readonly Ridges[],
   lineups: ReadonlyMap<number, Mat3>,
   markings: readonly Marking[],
+  level = false,
 ): (CameraFrame | null)[] {
   const n = lines.length
   const out: (CameraFrame | null)[] = new Array(n).fill(null)
   const step = (predicted: Mat3, i: number): CameraFrame => {
-    const s = snap(predicted, lines[i]!, markings, { reach: 5, steps: 4, hold: 0.08 })
+    if (!markings.some((m) => !m.unpainted && !m.boards)) return { h: predicted, fit: null }
+    // A few short lines are good for stopping slow drift, but not worth following closely.
+    const s = snap(predicted, lines[i]!, markings, { reach: 5, steps: 4, ...(level ? { hold: 3, level: 'moving' } : { hold: 0.08 }) })
     // With almost nothing to go on, trust the movement instead.
     if (s.seen < 25) return { h: predicted, fit: null }
     return { h: s.h, fit: s.fit }

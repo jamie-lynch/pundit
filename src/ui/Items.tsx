@@ -1,5 +1,7 @@
 import type { App } from '../app.ts'
 import type { Item } from '../model.ts'
+import { dist } from '../pitch/geometry.ts'
+import { inWords } from '../pitch/sports.ts'
 import { useStore } from '../store.ts'
 import { Icon } from './icons.tsx'
 import { tools } from './keys.ts'
@@ -30,14 +32,34 @@ export function Chosen({ app }: { app: App }) {
         </div>
       )}
       {item.kind === 'area' && <label className="check"><input type="checkbox" checked={item.filled} onChange={(e) => set({ filled: e.target.checked })} />Filled in</label>}
+      {item.kind === 'circle' && <Across item={item} set={set} />}
       {item.kind === 'trail' && (
         <label className="field">Last {item.seconds ?? TRAIL} {item.seconds === 1 ? 'second' : 'seconds'}
           <input type="range" min={1} max={10} step={1} value={item.seconds ?? TRAIL} onChange={(e) => set({ seconds: +e.target.value }, 'seconds')} onPointerUp={() => app.settle()} onKeyUp={() => app.settle()} />
         </label>
       )}
-      {item.space === 'pitch' && item.kind !== 'text' && <label className="check"><input type="checkbox" checked={item.over} onChange={(e) => set({ over: e.target.checked })} />In front of players</label>}
-      {item.follow.length > 0 && item.space === 'pitch' && <p className="aside">If it follows the wrong player, go to where it goes wrong and drag it to the right one.</p>}
+      {item.space === 'pitch' && item.kind !== 'text' && <label className="check"><input type="checkbox" checked={item.over} onChange={(e) => set({ over: e.target.checked })} />{inWords('In front of players', clip?.sport ?? null)}</label>}
+      {item.follow.length > 0 && item.space === 'pitch' && <p className="aside">{inWords('If it follows the wrong player, go to where it goes wrong and drag it to the right one.', clip?.sport ?? null)}</p>}
       <button type="button" onClick={() => app.remove(item.id)}><Icon name="clear" /><span>Delete</span></button>
     </section>
+  )
+}
+
+/** Sets a circle to an exact size, which is hard to do by dragging. */
+function Across({ item, set }: { item: Item; set: (change: Partial<Item>) => void }) {
+  const [a, b] = item.points as [Item['points'][number], Item['points'][number]]
+  const now = 2 * dist(a, b)
+  return (
+    <label className="field">Distance across, m
+      <input type="number" min={1} max={100} step={0.5} defaultValue={now.toFixed(1)} key={now.toFixed(3)}
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        onBlur={(e) => {
+          const want = Math.max(1, Math.min(100, +e.target.value || now))
+          e.target.value = want.toFixed(1)
+          if (Math.abs(want - now) < 0.05) return
+          const k = want / now
+          set({ points: [a, [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]] })
+        }} />
+    </label>
   )
 }

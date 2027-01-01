@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { clipOf, type App } from '../app.ts'
 import { apply, projectPath, type Pt } from '../pitch/geometry.ts'
-import { sports } from '../pitch/sports.ts'
+import { inWords, sports } from '../pitch/sports.ts'
 import { useStore } from '../store.ts'
 import { onPlayers, type Pointer } from '../tools.ts'
 import { tools } from './keys.ts'
@@ -124,7 +124,7 @@ export function Stage({ app, pointer }: { app: App; pointer: Pointer }) {
         )}
         {placed && clip.lineups.length > 0 && <p className="hint">The pitch isn’t tracked on this frame, so drawings will lie flat on the picture.</p>}
       </div>
-      {!lining && s.mode !== 'make' && hint && s.video === 'ready' && <p className="tip">{hint}</p>}
+      {!lining && s.mode !== 'make' && hint && s.video === 'ready' && <p className="tip">{inWords(hint, clip.sport)}</p>}
     </div>
   )
 }

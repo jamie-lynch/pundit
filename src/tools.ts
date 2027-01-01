@@ -1,15 +1,16 @@
 /** What a finger, pen or mouse does on the picture, for each drawing tool. Free of React, so it can be tested directly. */
 import type { App } from './app.ts'
-import { tidy, smoothLine } from './draw/shapes.ts'
+import { circle, tidy, smoothLine } from './draw/shapes.ts'
 import { anchorAt, correct, whereIs } from './follow.ts'
 import { newId, type Item, type Kind } from './model.ts'
 import { apply, dist, inv, project, projectPath, type Mat3, type Pt } from './pitch/geometry.ts'
+import { inWords } from './pitch/sports.ts'
 
 /** Tools that pick out a player. */
 export const onPlayers: readonly Kind[] = ['spot', 'ring', 'link', 'trail']
 /** Tools that need to know where the pitch is. */
-export const needPitch: readonly Kind[] = ['distance', 'offside']
-export const byDragging: readonly Kind[] = ['arrow', 'line', 'distance', 'freeArrow', 'pen']
+export const needPitch: readonly Kind[] = ['circle', 'distance', 'offside']
+export const byDragging: readonly Kind[] = ['arrow', 'line', 'circle', 'distance', 'freeArrow', 'pen']
 export const byTapping: readonly Kind[] = ['curve', 'area', 'link']
 
 const TAP = 0.012
@@ -75,7 +76,7 @@ export class Pointer {
     if (s.tool === 'select') return this.pick(p)
     const kind = s.tool
     if (needPitch.includes(kind) && !this.camera) {
-      app.say(`${kind === 'distance' ? 'Distances need' : 'The offside line needs'} the pitch lined up on this frame. You can do that in Prepare.`, true)
+      app.say(`${kind === 'distance' ? 'Distances need' : kind === 'circle' ? 'Circles need' : 'The offside line needs'} the pitch lined up on this frame. You can do that in Prepare.`, true)
       return
     }
     // Drawing on a moving picture would smear, so stop first. Tapping a player is fine.
@@ -106,7 +107,7 @@ export class Pointer {
     const at = who ?? this.place(p, item.space)
     if (!at) return
     if (item.kind === 'trail' && !(who && app.people().some((q) => q.at === who && q.path !== null))) {
-      app.say(app.clip?.tracking ? 'Tap a player to show where they have been.' : 'A trail needs the players tracked. You can do that in Prepare.', true)
+      app.say(inWords(app.clip?.tracking ? 'Tap a player to show where they have been.' : 'A trail needs the players tracked. You can do that in Prepare.', app.clip?.sport ?? null), true)
       return
     }
     const follow = { anchors: [anchorAt(who ? this.people(item.space) : [], item.frame, at, 0.5)] }
@@ -197,7 +198,7 @@ export class Pointer {
     const places = item.follow.length ? item.follow.map((f) => whereIs(f, this.app.clip?.tracking ?? null, frame).at) : item.points
     if (item.space === 'picture') return { dots: [...places], path: [...places] }
     if (!c) return { dots: [], path: [] }
-    const run = item.kind === 'freeArrow' || item.kind === 'curve' || item.kind === 'pen' ? smoothLine(places) : item.kind === 'area' ? [...places, places[0]!] : places
+    const run = item.kind === 'freeArrow' || item.kind === 'curve' || item.kind === 'pen' ? smoothLine(places) : item.kind === 'area' ? [...places, places[0]!] : item.kind === 'circle' ? round(places) : places
     const size = this.app.clip?.size
     if (item.kind === 'offside' && size) return { dots: projectPath(c, places, false), path: projectPath(c, [[places[0]![0], 0], [places[0]![0], size.width]], false) }
     return { dots: places.map((p) => apply(c, p)), path: projectPath(c, run, false) }
@@ -247,6 +248,10 @@ export class Pointer {
   }
 }
 
+const round = ([a, b]: readonly Pt[]): Pt[] => {
+  const edge = circle(a!, dist(a!, b!))
+  return [...edge, edge[0]!]
+}
 const nearest = (dots: readonly Pt[], p: Pt) => dots.reduce((b, d, i) => (dist(d, p) < dist(dots[b]!, p) ? i : b), 0)
 function toSegment(p: Pt, a: Pt, b: Pt): number {
   const [dx, dy] = [b[0] - a[0], b[1] - a[1]]

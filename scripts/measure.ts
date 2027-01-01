@@ -9,7 +9,8 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import * as ort from 'onnxruntime-web'
-import { apply, dist, homography, inv, project, type Mat3, type Pt } from '../src/pitch/geometry.ts'
+import { apply, dist, inv, project, type Mat3, type Pt } from '../src/pitch/geometry.ts'
+import { lineUp } from '../src/pitch/level.ts'
 import { pack } from '../src/model.ts'
 import { sports, type SportId } from '../src/pitch/sports.ts'
 import { followCamera } from '../src/track/camera.ts'
@@ -17,8 +18,8 @@ import { buildTracking, Surveyor, toPicture } from '../src/track/clip.ts'
 import { snap } from '../src/track/lines.ts'
 import { linkPlayers } from '../src/track/link.ts'
 import { random } from '../src/track/motion.ts'
-import { findPeople, toPlayers } from '../src/track/model.ts'
-import { findPlayers, findTurf, groundOf, type Player, type Turf } from '../src/track/players.ts'
+import { findFigures, toPlayers } from '../src/track/model.ts'
+import { findPlayers, findTurf, groundOf, inPlay, type Player, type Turf } from '../src/track/players.ts'
 
 ort.env.wasm.numThreads = 1
 const session = await ort.InferenceSession.create(readFileSync('public/models/yolox_nano.onnx'))
@@ -78,9 +79,9 @@ for (const id of list.length ? list : (Object.keys(sports) as SportId[])) {
   const mid = Math.floor(real.length / 2)
   const rnd = random(5)
   const seen = sport.landmarks(sport.size).map((l) => [l.at, apply(real[mid]!, l.at)] as const).filter(([, q]) => q[0] > 5 && q[1] > 5 && q[0] < W - 5 && q[1] < H - 5)
-  const byHand = homography(seen.map(([p]) => p), seen.map(([, q]) => [q[0] + (rnd() - 0.5) * 5, q[1] + (rnd() - 0.5) * 5]))!
-  const snapped = snap(byHand, lines[mid]!, markings, { reach: 9, steps: 12, hold: 0.02 })
-  const camera = followCamera(moves, lines, new Map([[mid, snapped.h]]), markings)
+  const byHand = lineUp(sport, seen.map(([p]) => p), seen.map(([, q]) => [q[0] + (rnd() - 0.5) * 5, q[1] + (rnd() - 0.5) * 5]), W, H)!
+  const snapped = !markings.some((m) => !m.unpainted && !m.boards) ? { h: byHand } : snap(byHand, lines[mid]!, markings, { reach: 9, steps: 12, hold: 0.02, ...(sport.level && { level: 'fresh' }) })
+  const camera = followCamera(moves, lines, new Map([[mid, snapped.h]]), markings, sport.level)
   const t2 = performance.now()
 
   // How far a drawing would be from where it belongs, over the visible pitch.
@@ -89,7 +90,8 @@ for (const id of list.length ? list : (Object.keys(sports) as SportId[])) {
   const offBy = (h: Mat3, f: number) =>
     grid.flatMap((g) => {
       const p = apply(inv(real[f]!), g)
-      if (p[0] < 0 || p[1] < 0 || p[0] > sport.size.length || p[1] > sport.size.width) return []
+      // In cricket, most of the game happens far outside the lines.
+      if (!inPlay(p, ground)) return []
       return [[dist(apply(h, p), g) * 2, dist(apply(inv(h), g), p)] as const]
     })
   const errs = camera.map((c, f) => (c ? offBy(c.h, f) : null))
@@ -122,7 +124,7 @@ for (const id of list.length ? list : (Object.keys(sports) as SportId[])) {
         continue
       }
       if (!turf || i % 25 < every) turf = findTurf(image, c.h, ground)
-      players.push(byColour ? findPlayers(image, c.h, ground, turf) : toPlayers(await findPeople(session, ort, image), image, c.h, ground, turf))
+      players.push(byColour ? findPlayers(image, c.h, ground, turf) : toPlayers(await findFigures(session, ort, image, ground.follows), image, c.h, ground, turf))
     }
     mkdirSync('work', { recursive: true })
     writeFileSync(cache, JSON.stringify(players))

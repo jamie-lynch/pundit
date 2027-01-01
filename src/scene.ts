@@ -1,6 +1,7 @@
 /** Gathers what the compositor needs to draw one frame of a clip. */
 import type { Clip, Item, Look, PersonAt, TurfColour } from './model.ts'
 import type { Scene } from './draw/compositor.ts'
+import { sports } from './pitch/sports.ts'
 import { cameraAt, peopleAt } from './follow.ts'
 import { ageAt } from './timeline.ts'
 
@@ -19,6 +20,7 @@ export function sceneOf(clip: Clip, frame: number, picture: TexImageSource | nul
     camera: cameraAt(clip, frame),
     tracking: clip.tracking,
     size: clip.size,
+    scale: sports[clip.sport ?? 'football'].scale,
     look,
     picture,
     shown,

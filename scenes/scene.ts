@@ -1,6 +1,7 @@
 /** Draws one of the demo plays in 3D. scripts/render-clips.ts asks for a frame at a time. */
 import * as THREE from 'three'
 import { sports, type SportId } from '../src/pitch/sports.ts'
+import { horse, type Mount } from './horse.ts'
 import { along, plays, type Actor, type Play } from './plays.ts'
 
 const W = 1920
@@ -18,6 +19,7 @@ interface Figure {
   actor: Actor
   root: THREE.Group
   lean: THREE.Group
+  bat: THREE.Object3D | null
   limbs: Record<'legL' | 'legR' | 'shinL' | 'shinR' | 'armL' | 'armR' | 'foreL' | 'foreR', THREE.Object3D>
   gait: number
   facing: number | null
@@ -49,7 +51,7 @@ export function build(id: SportId) {
   scene.add(sun, sun.target)
 
   // The pitch, painted from the same markings the app draws with.
-  const margin = 8
+  const margin = id === 'cricket' ? 62 : id === 'dressage' ? 20 : 8
   const x0 = -sport.inGoal - margin
   const across = PW + margin * 2
   const length = L + (sport.inGoal + margin) * 2
@@ -66,7 +68,18 @@ export function build(id: SportId) {
   /** Hard, even floors: little wear, and thinner lines. */
   const floor = id === 'hockey' || id === 'basketball' || id === 'tennis'
   const endOn = sport.view === 'end'
-  for (let i = 0; i < stripes; i++) {
+  if (id === 'cricket') {
+    g.save()
+    g.beginPath()
+    g.ellipse(X(L / 2), Y(PW / 2), 61 * px, 59 * px, 0, 0, 7)
+    g.clip()
+    for (let i = 0, x = -60; x < L + 60; x += 6, i++) {
+      g.fillStyle = play.grass[i % 2]!
+      g.fillRect(X(x), 0, 6 * px + 1, paint.height)
+    }
+    g.restore()
+  }
+  for (let i = 0; i < stripes && id !== 'cricket'; i++) {
     g.fillStyle = play.grass[i % 2]!
     const from = -sport.inGoal
     const w = (L + sport.inGoal * 2) / stripes
@@ -87,7 +100,8 @@ export function build(id: SportId) {
   g.strokeStyle = 'rgba(248,250,244,0.94)'
   g.lineWidth = (id === 'hockey' ? 0.075 : floor ? 0.05 : 0.11) * px
   for (const m of sport.markings(sport.size)) {
-    if (m.unpainted) continue
+    // The strip is painted below, and an arena has boards instead of lines.
+    if (m.unpainted || id === 'cricket' || id === 'dressage') continue
     const m2 = m.dashed ? (id === 'hockey' ? [0.3 * px, 1.5 * px] : [1.6 * px, 1.6 * px]) : []
     g.setLineDash(m2)
     g.beginPath()
@@ -111,6 +125,74 @@ export function build(id: SportId) {
     return b
   }
 
+  if (id === 'cricket') {
+    // The strip, by itself so that its thin lines are sharp.
+    const c = document.createElement('canvas')
+    const k = 160
+    const long = L + 5
+    c.width = long * k
+    c.height = PW * k
+    const s = c.getContext('2d')!
+    s.fillStyle = '#c9b184'
+    s.fillRect(0, 0, c.width, c.height)
+    for (let i = 0; i < 9000; i++) {
+      s.fillStyle = rnd() < 0.5 ? `rgba(90,70,30,${rnd() * 0.16})` : `rgba(255,250,225,${rnd() * 0.16})`
+      s.beginPath()
+      s.ellipse(rnd() * c.width, rnd() * c.height, 3 + rnd() * 26, 1 + rnd() * 4, 0, 0, 7)
+      s.fill()
+    }
+    s.strokeStyle = '#f8faf4'
+    s.lineWidth = 0.05 * k
+    for (const m of sport.markings(sport.size).filter((m) => !m.unpainted)) {
+      s.beginPath()
+      m.points.forEach(([x, y], i) => s[i ? 'lineTo' : 'moveTo']((x + 2.5) * k, (PW - y) * k))
+      s.stroke()
+    }
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace
+    t.anisotropy = 16
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(long, PW), new THREE.MeshLambertMaterial({ map: t, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }))
+    strip.rotation.x = -Math.PI / 2
+    strip.position.copy(world(L / 2, PW / 2, 0.004))
+    strip.receiveShadow = true
+    scene.add(strip)
+    const rope = new THREE.Mesh(new THREE.TorusGeometry(1, 0.0022, 6, 160), mat('#f4f4f0'))
+    rope.scale.set(60, 58, 60)
+    rope.rotation.x = Math.PI / 2
+    rope.position.copy(world(L / 2, PW / 2, 0.1))
+    scene.add(rope)
+  }
+  if (id === 'dressage') {
+    const rail = mat('#f6f6f2')
+    const low = (from: number, to: number, y: number) => box(to - from, 0.3, 0.07, rail, (from + to) / 2, y, 0.15)
+    for (const y of [0, PW]) for (let x = 0; x < L; x += 3) low(x + 0.04, x + 2.96, y).castShadow = true
+    for (const x of [0, L]) for (let y = 0; y < PW; y += 2) if (x || y < 8 || y > 10) box(0.07, 0.3, 1.92, rail, x, y + 1, 0.15)
+    for (const { letter, at } of sport.landmarks(sport.size)) {
+      if (!letter) continue
+      const c = document.createElement('canvas')
+      c.width = c.height = 128
+      const b = c.getContext('2d')!
+      b.fillStyle = '#fbfbf8'
+      b.fillRect(0, 0, 128, 128)
+      b.fillStyle = '#14161c'
+      b.font = '800 104px Arial, sans-serif'
+      b.textAlign = 'center'
+      b.fillText(letter, 64, 101)
+      const t = new THREE.CanvasTexture(c)
+      t.colorSpace = THREE.SRGBColorSpace
+      const atEnd = at[0] === 0 || at[0] === L
+      const out = (v: number, most: number) => (v === 0 ? -0.7 : v === most ? most + 0.7 : v)
+      const sign = box(0.62, 0.62, 0.3, new THREE.MeshLambertMaterial({ map: t }), atEnd ? out(at[0], L) : at[0], atEnd ? at[1] : out(at[1], PW), 0.34)
+      if (atEnd) sign.rotation.y = Math.PI / 2
+      sign.castShadow = true
+    }
+    for (const [x, y] of [[L + 5.5, PW / 2], [L / 2, PW + 5.5]] as const) {
+      box(2.6, 2.3, 2, mat('#e9e6dc'), x, y, 1.15).castShadow = true
+      box(2.64, 0.7, 2.04, mat('#2b3440'), x, y, 1.6)
+      box(3, 0.16, 2.4, mat('#31553d'), x, y, 2.4)
+    }
+  }
+
   // Advertising boards and two stands of people.
   const names = ['PUNDIT', 'CHALK & CO', 'NORTHGATE', 'HARBOUR FM', 'TAP TO DRAW', 'PUNDIT']
   const board = (text: string, i: number) => {
@@ -130,28 +212,29 @@ export function build(id: SportId) {
     t.anisotropy = 8
     return new THREE.MeshLambertMaterial({ map: t })
   }
-  const edge = id === 'tennis' ? 7.4 : id === 'basketball' ? 3.4 : 5.5
-  for (let i = 0, x = -10; x < L + 14; x += 8, i++) box(7.96, 1, 0.12, board(names[i % 6]!, i), x + 4, PW + edge, 0.5)
+  const edge = id === 'tennis' ? 7.4 : id === 'basketball' ? 3.4 : id === 'cricket' ? 61 : id === 'dressage' ? 12 : 5.5
+  const wide = id === 'cricket' ? 64 : 0
+  for (let i = 0, x = -10 - wide; x < L + 14 + wide; x += 8, i++) box(7.96, 1, 0.12, board(names[i % 6]!, i), x + 4, PW + edge, 0.5)
   const end = L + sport.inGoal + edge
-  for (let i = 0, y = -6; y < PW + edge - 2; y += 8, i++) box(7.96, 1, 0.12, board(names[(i + 2) % 6]!, i + 1), end, y + 4, 0.5).rotation.y = -Math.PI / 2
+  for (let i = 0, y = -6 - wide; y < PW + edge - 2; y += 8, i++) box(7.96, 1, 0.12, board(names[(i + 2) % 6]!, i + 1), end, y + 4, 0.5).rotation.y = -Math.PI / 2
 
-  if (endOn) for (let i = 0, x = -2; x < L + 10; x += 8, i++) box(7.96, 1, 0.12, board(names[(i + 3) % 6]!, i + 2), x + 4, -edge, 0.5).rotation.y = Math.PI
+  if (endOn) for (let i = 0, x = -2 - wide; x < L + 10 + wide; x += 8, i++) box(7.96, 1, 0.12, board(names[(i + 3) % 6]!, i + 2), x + 4, -edge, 0.5).rotation.y = Math.PI
 
   const people: THREE.Matrix4[] = []
-  const rows = 26
+  const rows = id === 'dressage' ? 9 : 26
   const step = mat('#5b606b')
   for (let r = 0; r < rows; r++) {
     const z = 1.2 + r * 0.55
     const back = edge + 3 + r * 0.85
-    box(L + 60, z, 0.85, step, L / 2, PW + back, z / 2)
-    box(0.85, z, PW + 40, step, end + 3 + r * 0.85, PW / 2, z / 2)
-    for (let x = -28; x < L + 28; x += 0.62)
+    box(L + 60 + wide * 2, z, 0.85, step, L / 2, PW + back, z / 2)
+    box(0.85, z, PW + 40 + wide * 2, step, end + 3 + r * 0.85, PW / 2, z / 2)
+    for (let x = -28 - wide; x < L + 28 + wide; x += 0.62)
       if (rnd() < 0.88) people.push(new THREE.Matrix4().setPosition(world(x + rnd() * 0.2, PW + back, z + 0.35)))
     if (endOn) {
-      box(L + 60, z, 0.85, step, L / 2, -back, z / 2)
-      for (let x = -4; x < L + 28; x += 0.62) if (rnd() < 0.88) people.push(new THREE.Matrix4().setPosition(world(x + rnd() * 0.2, -back, z + 0.35)))
+      box(L + 60 + wide * 2, z, 0.85, step, L / 2, -back, z / 2)
+      for (let x = -4; x < L + 28 + wide; x += 0.62) if (rnd() < 0.88) people.push(new THREE.Matrix4().setPosition(world(x + rnd() * 0.2, -back, z + 0.35)))
     }
-    for (let y = -15; y < PW + 6; y += 0.62)
+    for (let y = -15 - wide; y < PW + 6 + wide; y += 0.62)
       if (rnd() < 0.86) people.push(new THREE.Matrix4().setPosition(world(end + 3 + r * 0.85, y + rnd() * 0.2, z + 0.35)))
   }
   const bodies = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.7, 0.3), mat('#fff'), people.length)
@@ -222,7 +305,9 @@ export function build(id: SportId) {
       for (let y = -out; y <= PW + out; y += 0.07) cloth.push(world(x, y, 0), world(x, y, top(y)))
       for (let z = 0.06; z < 0.9; z += 0.07) cloth.push(world(x, -out, z), world(x, PW + out, z))
       scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(cloth), new THREE.LineBasicMaterial({ color: '#15191c', transparent: true, opacity: 0.6 })))
-    } else {
+    } else if (id === 'cricket') {
+      for (const y of [-0.1, 0, 0.1]) tube(world(side, m + y), world(side, m + y, 0.71), 0.019, mat('#e9c540'))
+    } else if (id === 'union' || id === 'league') {
       const half = id === 'union' ? 2.8 : 2.75
       tube(world(side, m - half), world(side, m - half, 12), 0.08)
       tube(world(side, m + half), world(side, m + half, 12), 0.08)
@@ -251,12 +336,13 @@ export function build(id: SportId) {
   const figure = (actor: Actor, i: number): Figure => {
     const { kit } = play
     const [shirt, shorts] = (
-      { home: kit.home, away: kit.away, homeKeeper: [kit.homeKeeper, kit.homeKeeper], awayKeeper: [kit.awayKeeper, kit.awayKeeper], referee: ['#1b1b1f', '#1b1b1f'] } as const
+      { home: kit.home, away: kit.away, homeKeeper: [kit.homeKeeper, kit.homeKeeper], awayKeeper: [kit.awayKeeper, kit.awayKeeper], referee: [kit.referee ?? '#1b1b1f', '#1b1b1f'] } as const
     )[actor.team]
     const skin = mat(skins[(i * 7) % skins.length]!)
     const kitMat = mat(shirt)
     const shortsMat = mat(shorts)
-    const sock = mat(actor.team === 'referee' ? '#1b1b1f' : shirt)
+    const trousers = id === 'cricket'
+    const sock = mat(trousers ? (actor.bats ? '#f2f1ec' : shorts) : actor.team === 'referee' ? '#1b1b1f' : shirt)
     const boot = mat('#17181b')
     const size = 0.96 + ((i * 37) % 10) / 100
     const build = id === 'union' || id === 'league' ? 1.12 : 1
@@ -290,10 +376,11 @@ export function build(id: SportId) {
     }
     const leg = (s: number) => {
       const hip = joint(lean, s * 0.1, 0.9, 0)
-      part(hip, capsule(0.082, 0.28), skin, 0, -0.22, 0)
+      part(hip, capsule(0.082, 0.28), trousers ? shortsMat : skin, 0, -0.22, 0)
       part(hip, capsule(0.1, 0.12), shortsMat, 0, -0.1, 0)
       const knee = joint(hip, 0, -0.44, 0)
-      part(knee, capsule(0.06, 0.3), sock, 0, -0.2, 0)
+      // Batters wear pads.
+      part(knee, capsule(actor.bats ? 0.095 : trousers ? 0.07 : 0.06, 0.3), sock, 0, -0.2, actor.bats ? 0.03 : 0)
       part(knee, new THREE.BoxGeometry(0.1, 0.08, 0.25), boot, 0, -0.42, 0.05)
       return [hip, knee] as const
     }
@@ -318,15 +405,25 @@ export function build(id: SportId) {
       head.scale.y = 1.25
       grip.castShadow = false
     }
+    let bat: THREE.Object3D | null = null
+    if (actor.bats) {
+      const helmet = part(lean, new THREE.SphereGeometry(0.145, 14, 10, 0, 7, 0, 1.9), kitMat, 0, 1.72, 0.01)
+      helmet.scale.y = 1.1
+      bat = joint(lean, 0, 0.98, 0.3)
+      part(bat, new THREE.CylinderGeometry(0.018, 0.018, 0.3, 8), mat('#1b1b1f'), 0, -0.1, 0)
+      part(bat, new THREE.BoxGeometry(0.05, 0.56, 0.11), mat('#e6cf9c'), 0, -0.5, 0)
+    }
     scene.add(root)
-    return { actor, root, lean, limbs: { legL, legR, shinL, shinR, armL, armR, foreL, foreR }, gait: i, facing: null }
+    return { actor, root, lean, bat, limbs: { legL, legR, shinL, shinR, armL, armR, foreL, foreR }, gait: i, facing: null }
   }
-  const figures = play.actors.map(figure)
+  const figures = play.actors.filter((p) => !p.horse).map(figure)
+  const mounts: Mount[] = play.actors.filter((p) => p.horse).map(({ path }) => horse(path, play.kit.home))
+  for (const m of mounts) scene.add(m.root)
 
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(id === 'hockey' ? 0.075 : id === 'tennis' ? 0.05 : 0.12, 16, 12), mat(id === 'hockey' ? '#f4f23c' : id === 'tennis' ? '#dcf03a' : id === 'basketball' ? '#d4632a' : '#ffffff'))
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(id === 'hockey' ? 0.075 : id === 'tennis' || id === 'cricket' ? 0.05 : 0.12, 16, 12), mat(id === 'hockey' ? '#f4f23c' : id === 'tennis' ? '#dcf03a' : id === 'cricket' ? '#ffffff' : id === 'basketball' ? '#d4632a' : '#ffffff'))
   if (id === 'union' || id === 'league') ball.scale.set(1.35, 1, 1)
   ball.castShadow = true
-  scene.add(ball)
+  if (play.ball) scene.add(ball)
 
   const camera = new THREE.PerspectiveCamera(20, W / H, 1, 400)
   const [cx, cy, cz] = play.stand
@@ -334,17 +431,20 @@ export function build(id: SportId) {
 
   /** Moves everything to time t and draws it. Call it with t going up, so the running looks right. */
   function frame(t: number, dt: number) {
-    const [bx, by, bz] = along(play.ball, t)
+    const [bx, by, bz] = along(play.ball ?? [[0, 0, 0]], t)
     ball.position.copy(world(bx, by, bz + 0.1))
     ball.rotation.z -= dt * 9
-    const players = figures.map((f) => {
+    const riders = mounts.map((m) => m.move(t, dt))
+    const people = figures.map((f) => {
       const [x, y] = along(f.actor.path, t)
       const [px1, py1] = along(f.actor.path, t - 0.12)
       const [px2, py2] = along(f.actor.path, t + 0.12)
       const [vx, vy] = [(px2 - px1) / 0.24, (py2 - py1) / 0.24]
       const speed = Math.hypot(vx, vy)
       const toBall = Math.atan2(bx - x, -(by - y))
-      const want = speed > 1.2 ? Math.atan2(vx, -vy) : toBall
+      // A right-hander stands side on, until they have hit it. The other batter watches.
+      const waiting = typeof f.actor.bats === 'number' && t < f.actor.bats + 0.35
+      const want = waiting ? Math.PI : speed > 1.2 ? Math.atan2(vx, -vy) : toBall
       f.facing ??= want
       const turn = Math.atan2(Math.sin(want - f.facing), Math.cos(want - f.facing))
       f.facing += Math.max(-7 * dt, Math.min(7 * dt, turn))
@@ -364,10 +464,30 @@ export function build(id: SportId) {
       limbs.foreR.rotation.x = -0.35 - k * 1.1
       f.lean.rotation.x = 0.05 + k * 0.2 + (id === 'hockey' ? 0.22 : 0)
       f.lean.position.y = Math.abs(s) * 0.04 * k
+      const { bowls, bats } = f.actor
+      if (bowls !== undefined && Math.abs(t - bowls) < 0.42) {
+        // The arm comes over the top, straight, and lets go at the highest point.
+        limbs.armR.rotation.set(Math.PI * (1 + (t - bowls) / 0.42), 0, 0.1)
+        limbs.foreR.rotation.x = 0
+        limbs.armL.rotation.x = -2.2 * Math.max(0, -(t - bowls) / 0.42)
+      }
+      if (f.bat) {
+        const since = typeof bats === 'number' ? t - bats : 9
+        if (since < 0.35) {
+          const ready = Math.max(0, Math.min(1, (since + 0.7) / 0.45))
+          const through = Math.max(0, Math.min(1, (since + 0.16) / 0.4))
+          f.bat.rotation.set(0, 0, -1.9 * ready + through * 3.9)
+          limbs.armL.rotation.set(-0.75 - through * 0.7, 0, -0.1)
+          limbs.armR.rotation.set(-0.75 - through * 0.7, 0, 0.1)
+          limbs.foreL.rotation.x = limbs.foreR.rotation.x = -0.5
+          f.lean.rotation.x = 0.28
+        } else f.bat.rotation.set(-1.1, 0, 0.5)
+      }
       f.root.position.copy(world(x, y))
       f.root.rotation.y = f.facing
       return [x, y]
     })
+    const players = [...people, ...riders]
     const [tx, ty, fov] = along(play.camera as [number, number, number, number][], t)
     const shake = (a: number, b: number) => Math.sin(t * a + b) * 0.05 + Math.sin(t * a * 2.7 + b * 3) * 0.025
     camera.fov = fov
@@ -385,7 +505,7 @@ export function build(id: SportId) {
     const homography = [...r0.map((v, i) => ((v + r3[i]!) * W) / 2), ...r1.map((v, i) => ((r3[i]! - v) * H) / 2), ...r3]
     return { homography, players, ball: [bx, by, bz] }
   }
-  return { frame, actors: play.actors.map(({ team, number }) => ({ team, number })), seconds: play.seconds, canvas: renderer.domElement }
+  return { frame, actors: [...play.actors].sort((p, q) => Number(!!p.horse) - Number(!!q.horse)).map(({ team, number }) => ({ team, number })), seconds: play.seconds, canvas: renderer.domElement }
 }
 
 declare global {

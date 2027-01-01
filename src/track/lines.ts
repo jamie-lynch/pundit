@@ -1,5 +1,6 @@
 /** Finds thin bright lines in the picture, and nudges the pitch onto them. */
 import { apply, inv, mul, project, solve, type Mat3, type Pt } from '../pitch/geometry.ts'
+import { levelBetter, levelFit, levelView, type Clue, type Level } from '../pitch/level.ts'
 import type { Marking } from '../pitch/sports.ts'
 import type { Grey } from './image.ts'
 
@@ -36,7 +37,7 @@ export function ridges({ width: w, height: h, data }: Grey, least = 9): Ridges {
 
 /** Points about every half metre along each marking. */
 export function samplePoints(markings: readonly Marking[], every = 0.5): { p: Pt; q: Pt; dashed: boolean }[] {
-  return markings.filter((m) => !m.unpainted).flatMap(({ points, dashed }) =>
+  return markings.filter((m) => !m.unpainted && !m.boards).flatMap(({ points, dashed }) =>
     points.slice(1).flatMap((b, i) => {
       const a = points[i]!
       const len = Math.hypot(b[0] - a[0], b[1] - a[1])
@@ -53,6 +54,11 @@ export interface SnapOptions {
   steps?: number
   /** How strongly to hold on to the starting position where no line says otherwise. */
   hold?: number
+  /**
+   * Only allow what a level camera could see, for when the lines cover too little of the picture to trust by themselves.
+   * `fresh` starts from points placed by hand, which say little about places far from them. Otherwise the start is good everywhere.
+   */
+  level?: 'fresh' | 'moving'
 }
 export interface Snapped {
   h: Mat3
@@ -63,7 +69,14 @@ export interface Snapped {
 }
 
 /** Moves the pitch so its markings sit on the lines in the picture. */
-export function snap(start: Mat3, r: Ridges, markings: readonly Marking[], { reach, steps = 6, hold = 0.05 }: SnapOptions): Snapped {
+export function snap(start: Mat3, r: Ridges, markings: readonly Marking[], options: SnapOptions): Snapped {
+  if (options.level !== 'fresh') return settle(start, r, markings, options)
+  // Creases are close together, so looking too far finds the wrong one and not far enough finds none. Keep the closest fit.
+  const tries = [0.35, 0.5, 0.7, 1].map((k) => settle(start, r, markings, { ...options, reach: options.reach * k }))
+  return tries.reduce((a, b) => (b.close > a.close ? b : a))
+}
+
+function settle(start: Mat3, r: Ridges, markings: readonly Marking[], { reach, steps = 6, hold = 0.05, level }: SnapOptions): Snapped & { close: number } {
   const { width: w, height: h } = r
   const map = new Uint8Array(w * h)
   r.at.forEach((i, k) => (map[i] = r.strength[k]!))
@@ -83,9 +96,12 @@ export function snap(start: Mat3, r: Ridges, markings: readonly Marking[], { rea
   const grid: Pt[] = []
   for (const gx of [0.05, 0.35, 0.65, 0.95]) for (const gy of [0.25, 0.6, 0.95]) grid.push([gx * w, gy * h])
   const anchors = grid.map((g) => ({ pitch: apply(back, g), at: g }))
+  const corners = level === 'fresh' ? samples.filter((_, i) => i % 3 === 0).map(({ p }) => ({ pitch: p, at: apply(start, p) })) : anchors
+  // Both ways of starting give a camera that sees what `start` does, as nearly as a level one can.
+  let camera: Level | null = level ? levelFit(corners.map((c) => c.pitch), corners.map((c) => c.at), w, h) : null
 
-  let H = start
-  let [fit, seen] = [0, 0]
+  let H = camera ? levelView(camera, w, h) : start
+  let [fit, seen, close] = [0, 0, 0]
   for (let step = 0; step <= steps; step++) {
     const far = Math.max(2.5, reach * (1 - step / (steps + 1)))
     const A = Array.from({ length: 8 }, () => new Array<number>(8).fill(0))
@@ -99,7 +115,8 @@ export function snap(start: Mat3, r: Ridges, markings: readonly Marking[], { rea
         for (let j = 0; j < 8; j++) A[i]![j]! += wi * v[j]!
       }
     }
-    ;[fit, seen] = [0, 0]
+    ;[fit, seen, close] = [0, 0, 0]
+    const clues: Clue[] = []
     let used = 0
     for (const { p, q, dashed } of samples) {
       const a = project(H, p)
@@ -128,13 +145,21 @@ export function snap(start: Mat3, r: Ridges, markings: readonly Marking[], { rea
       }
       const d = sum / total
       if (!dashed && Math.abs(d) < 1.5) fit++
+      close += Math.exp(-(d ** 2) / 0.5)
       const width = Math.max(0.8, far / 3)
       const weight = Math.min(1, best / 60) / (1 + (d / width) ** 2) ** 2
       const u = apply(toUnit, [x, y])
-      row(u[0], u[1], nx, ny, d / k, weight)
+      if (camera) clues.push({ p, at: [x + nx * d, y + ny * d], along: [nx, ny], weight: weight * 4 })
+      else row(u[0], u[1], nx, ny, d / k, weight)
       used += weight
     }
     if (step === steps) break
+    if (camera) {
+      for (const { pitch, at } of corners) clues.push({ p: pitch, at, weight: hold })
+      camera = levelBetter(camera, clues, w, h, 1)
+      H = levelView(camera, w, h)
+      continue
+    }
     for (const { pitch, at } of anchors) {
       const now = apply(H, pitch)
       const u = apply(toUnit, now)
@@ -148,5 +173,5 @@ export function snap(start: Mat3, r: Ridges, markings: readonly Marking[], { rea
     H = mul(fromUnit, mul(delta, mul(toUnit, H)))
   }
   const size = Math.hypot(...H)
-  return { h: H.map((v) => v / size), fit: seen ? fit / seen : 0, seen }
+  return { h: H.map((v) => v / size), fit: seen ? fit / seen : 0, seen, close }
 }

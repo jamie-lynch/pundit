@@ -59,7 +59,7 @@ export function rateOf(list: ClipList, recording: number): number {
   return over || recording > 40 ? 50 : 25
 }
 
-const sportNames: Record<string, SportId> = { football: 'football', rugby: 'union', league: 'league', hockey: 'hockey', basketball: 'basketball', tennis: 'tennis' }
+const sportNames: Record<string, SportId> = { football: 'football', rugby: 'union', league: 'league', hockey: 'hockey', basketball: 'basketball', tennis: 'tennis', cricket: 'cricket', dressage: 'dressage' }
 
 export function readClipList(text: string): ClipList {
   const wrong = new Error('This isn’t a Touchline clip list. In Touchline, open the match’s Review page and choose “Clip list, CSV”.')
@@ -83,8 +83,8 @@ export function readClipList(text: string): ClipList {
   const [head, ...rows] = parseCsv(text)
   const at = (name: string) => head?.indexOf(name) ?? -1
   if (at('In') < 0 || at('Out') < 0 || at('Action') < 0) throw wrong
-  // Only tennis lists say who was serving.
-  const tennis = at('Server') >= 0
+  // Each of these has a column that no other sport does.
+  const [tennis, cricket, dressage, riding] = ['Server', 'Over', 'Movement', 'Horse'].map((name) => at(name) >= 0)
   const clips = rows.flatMap((r) => {
     const get = (name: string) => r[at(name)]?.trim() ?? ''
     if (!get('In') || !get('Out')) return []
@@ -94,10 +94,14 @@ export function readClipList(text: string): ClipList {
       recording: get('Recording'),
       from: get('In'),
       to: get('Out'),
-      name: tennis ? tidy([get('Set') && `Set ${get('Set')}`, get('Action'), get('Won').toLowerCase()].filter(Boolean).join(', ')) : tidy([minute && `${minute.replace(/['’]$/, '')}′`, [get('Team'), get('Action').toLowerCase()].filter(Boolean).join(' '), who].filter(Boolean).join(' ')),
+      name: tennis ? list(get('Set') && `Set ${get('Set')}`, get('Action'), get('Won').toLowerCase())
+        : cricket ? list(get('Innings'), get('Over') && `over ${get('Over')}`, get('Action'))
+        : riding ? list(get('Rider'), get('Horse'), get('Action'))
+        : tidy([minute && `${minute.replace(/['’]$/, '')}′`, [get('Team'), get('Action').toLowerCase()].filter(Boolean).join(' '), who].filter(Boolean).join(' ')),
       note: get('Note'),
     }]
   })
-  return { clips, fps: null, sport: tennis ? 'tennis' : null }
+  return { clips, fps: null, sport: tennis ? 'tennis' : cricket ? 'cricket' : dressage ? 'dressage' : null }
 }
+const list = (...parts: string[]) => tidy(parts.filter(Boolean).join(', '))
 const tidy = (s: string) => s.replace(/\s+/g, ' ').trim().replace(/^./, (c) => c.toUpperCase())

@@ -1,5 +1,5 @@
 import { clipOf, type App } from '../app.ts'
-import { sports } from '../pitch/sports.ts'
+import { inWords, sports } from '../pitch/sports.ts'
 import { useStore } from '../store.ts'
 import { Icon } from './icons.tsx'
 import { Chosen, colourOf, nameOf } from './Items.tsx'
@@ -59,7 +59,7 @@ export function Prepare({ app }: { app: App }) {
           </>
         ) : (
           <>
-            <p>Tracking keeps drawings in place as the camera moves, and lets them follow players. It can take a few minutes, so do it before you go on air.</p>
+            <p>{inWords('Tracking keeps drawings in place as the camera moves, and lets them follow players. It can take a few minutes, so do it before you go on air.', clip.sport)}</p>
             <button type="button" className={clip.lineups.length ? 'main' : undefined} disabled={!clip.lineups.length || !!job} onClick={() => void app.track()}>Track this clip</button>
             {!clip.lineups.length && <p className="aside">Line up the pitch first.</p>}
           </>

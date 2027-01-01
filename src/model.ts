@@ -44,7 +44,7 @@ export interface Follow {
   anchors: { frame: number; path: number | null; at: Pt }[]
 }
 
-export type Kind = 'arrow' | 'freeArrow' | 'line' | 'curve' | 'area' | 'pen' | 'distance' | 'offside' | 'spot' | 'ring' | 'link' | 'trail' | 'text'
+export type Kind = 'arrow' | 'freeArrow' | 'line' | 'curve' | 'area' | 'circle' | 'pen' | 'distance' | 'offside' | 'spot' | 'ring' | 'link' | 'trail' | 'text'
 export type Ink = 'main' | 'second' | 'white'
 
 export interface Item {

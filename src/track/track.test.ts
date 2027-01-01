@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { apply, dist, homography, mul, project, type Mat3, type Pt } from '../pitch/geometry.ts'
+import { apply, dist, homography, inv, mul, project, type Mat3, type Pt } from '../pitch/geometry.ts'
+import { levelView, lineUp } from '../pitch/level.ts'
 import { sports } from '../pitch/sports.ts'
 import { followCamera } from './camera.ts'
 import { fromPicture, toPicture } from './clip.ts'
 import { pyramid, toGrey, type Rgba } from './image.ts'
 import { ridges, samplePoints, snap } from './lines.ts'
 import { assign, linkPlayers } from './link.ts'
-import { strongest } from './model.ts'
+import { strongest, toPlayers, withRiders } from './model.ts'
 import { Motion, random } from './motion.ts'
-import { findPlayers, findTurf, groundOf, inPlay, unlike } from './players.ts'
+import { findPlayers, findTurf, groundOf, inPlay, sizeAt, unlike } from './players.ts'
 
 const W = 480
 const H = 270
@@ -134,6 +135,72 @@ describe('joining players into paths', () => {
 it('keeps one box per person', () => {
   const box = (x0: number, score: number, x1 = x0 + 10) => ({ x0, y0: 0, x1, y1: 20, score })
   expect(strongest([box(0, 0.5), box(1, 0.9), box(30, 0.4)]).map((b) => b.score)).toEqual([0.9, 0.4])
+})
+
+it('takes in the rider above a horse, but not someone standing beside it', () => {
+  const horse = { x0: 100, y0: 60, x1: 180, y1: 140, score: 0.8 }
+  const rider = { x0: 125, y0: 30, x1: 150, y1: 105, score: 0.6 }
+  const groom = { x0: 190, y0: 80, x1: 210, y1: 142, score: 0.9 }
+  expect(withRiders([horse], [groom, rider])).toEqual([{ ...horse, y0: 30 }, { ...groom, alone: true }])
+  expect(withRiders([horse], [groom])).toEqual([horse, { ...groom, alone: true }])
+  const again = { ...horse, x0: 120, x1: 190, score: 0.4 }
+  expect(withRiders([again, horse], []), 'one horse found twice').toEqual([horse])
+})
+
+it('knows a horse seen head-on from someone on foot by how tall they are', () => {
+  const arena = groundOf(sports.dressage, sports.dressage.size)
+  const h = levelView([Math.PI / 2, 0.4, 0, 30, -40, Math.log(17), Math.log(960 * 1.6)], 960, 540)
+  const image = { width: 960, height: 540, data: new Uint8Array(960 * 540 * 4).fill(150) }
+  const turf = findTurf(image, h, arena)
+  const [x, y] = apply(h, [30, 10])
+  const up = sizeAt(h, inv(h), [x, y])[1]
+  const box = (metres: number) => ({ x0: x - 15, x1: x + 15, y0: y - metres * up, y1: y, score: 0.8, alone: true as const })
+  expect(toPlayers([box(2.4)], image, h, arena, turf)).toHaveLength(1)
+  expect(toPlayers([box(1.8)], image, h, arena, turf)).toHaveLength(0)
+})
+
+it('learns the colour of a cricket strip, though it is pale and there is little of it', () => {
+  const strip = groundOf(sports.cricket, sports.cricket.size)
+  const h = levelView([0, 0.2, 0, -70, 1.5, Math.log(16), Math.log(960 * 4.5)], 960, 540)
+  const back = inv(h)
+  const data = new Uint8Array(960 * 540 * 4)
+  const straw = [205, 186, 142]
+  for (let i = 0; i < 960 * 540; i++) {
+    const [x, y] = apply(back, [i % 960, Math.floor(i / 960)])
+    data.set([...(x > -1.5 && x < 21.6 && y > 0 && y < 3.05 ? straw : [70, 130, 55]), 255], i * 4)
+  }
+  const turf = findTurf({ width: 960, height: 540, data }, h, strip)
+  const share = ([r, g, b]: number[]) => [r! / (r! + g! + b! + 1), g! / (r! + g! + b! + 1)] as const
+  expect(unlike(turf, ...share(straw))).toBeLessThan(0.5)
+  expect(unlike(turf, ...share([240, 240, 236])), 'white pads').toBeGreaterThan(1)
+})
+
+it('pulls a cricket pitch onto its creases, so that even the outfield is right', () => {
+  const view = levelView([0.02, 0.2, 0, -70, 1.5, Math.log(16), Math.log(960 * 4.5)], 960, 540)
+  const back = inv(view)
+  const creases = sports.cricket.markings(sports.cricket.size)
+  const ends = creases.filter((m) => !m.unpainted).map((m) => m.points as [Pt, Pt])
+  const data = new Float32Array(960 * 540).fill(90)
+  const lit = ([x, y]: Pt) => ends.some(([a, b]) => x > Math.min(a[0], b[0]) - 0.03 && x < Math.max(a[0], b[0]) + 0.03 && y > Math.min(a[1], b[1]) - 0.03 && y < Math.max(a[1], b[1]) + 0.03)
+  for (let y = 150; y < 420; y++)
+    for (let x = 400; x < 720; x++) {
+      let n = 0
+      for (let i = 0; i < 64; i++) n += +lit(apply(back, [x + (i % 8) / 8 - 0.4375, y + Math.floor(i / 8) / 8 - 0.4375]))
+      data[y * 960 + x] = 90 + (n / 64) * 150
+    }
+  const lines = ridges({ width: 960, height: 540, data } as never)
+  const field: Pt[] = [[-5, 14], [9, 20], [30, 5], [60, -10], [10, -18]]
+  const off = (h: Mat3) => Math.max(...field.map((p) => dist(apply(h, p), apply(view, p))))
+  const spots = sports.cricket.landmarks(sports.cricket.size).map((l) => l.at)
+  const rnd = random(11)
+  const byHand = spots.map((p): Pt => {
+    const [x, y] = apply(view, p)
+    return [x + (rnd() - 0.5) * 4, y + (rnd() - 0.5) * 4]
+  })
+  const start = lineUp(sports.cricket, spots, byHand, 960, 540)!
+  const end = snap(start, lines, creases, { reach: 9, steps: 12, hold: 0.02, level: 'fresh' })
+  expect(off(start)).toBeGreaterThan(5)
+  expect(off(end.h)).toBeLessThan(3)
 })
 
 it('converts between picture widths and pixels without a shift', () => {

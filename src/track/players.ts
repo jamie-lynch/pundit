@@ -29,9 +29,15 @@ export interface Ground {
   runOff: Sport['runOff']
   floors: number
   markings: readonly Marking[]
+  follows: Sport['follows']
+  patch: Pt[] | null
+  level: boolean
 }
 
-export const groundOf = (sport: Sport, size: PitchSize): Ground => ({ size, inGoal: sport.inGoal, runOff: sport.runOff, floors: sport.floors, markings: sport.markings(size) })
+export const groundOf = (sport: Sport, size: PitchSize): Ground => ({ size, inGoal: sport.inGoal, runOff: sport.runOff, floors: sport.floors, markings: sport.markings(size), follows: sport.follows, patch: sport.patch?.(size) ?? null, level: !!sport.level })
+
+/** Metres tall and wide that something stands, seen from the side. A horse counts with its rider. */
+export const bodies = { people: { tall: 1.8, wide: 0.62 }, horses: { tall: 2.4, wide: 2.6 } } as const
 
 /** The pitch, everywhere people play around it, and a little more. */
 function pitchArea({ size, inGoal, runOff }: Ground, more: number): Pt[] {
@@ -98,8 +104,10 @@ function inside(shape: readonly Pt[], width: number, height: number): Uint8Array
 /** The commonest colour on the pitch, and another one or two if there is plenty of them. */
 export function findTurf({ width, height, data }: Rgba, h: Mat3 | null, ground: Ground | null): Turf {
   const area = h && ground ? inside(projectPath(h, pitchArea(ground, 1.5), true), width, height) : null
+  const patch = h && ground?.patch ? inside(projectPath(h, ground.patch, true), width, height) : null
   const N = 64
   const count = new Float32Array(N * N)
+  const onPatch = new Float32Array(N * N)
   let total = 0
   for (let y = 0; y < height; y += 2)
     for (let x = 0; x < width; x += 2) {
@@ -108,11 +116,13 @@ export function findTurf({ width, height, data }: Rgba, h: Mat3 | null, ground: 
       const [r, g, b] = [data[i * 4]!, data[i * 4 + 1]!, data[i * 4 + 2]!]
       const sum = r + g + b
       if (sum < 60) continue
-      count[Math.min(N - 1, ((r / sum) * N) | 0) * N + Math.min(N - 1, ((g / sum) * N) | 0)]!++
+      const cell = Math.min(N - 1, ((r / sum) * N) | 0) * N + Math.min(N - 1, ((g / sum) * N) | 0)
+      count[cell]!++
+      if (patch?.[i]) onPatch[cell]!++
       total++
     }
   const near = (c: number, d: number) => Math.hypot(((c / N) | 0) - ((d / N) | 0), (c % N) - (d % N))
-  const peak = (skip: readonly number[]) => {
+  const peak = (skip: readonly number[], count: Float32Array) => {
     let [best, most] = [0, -1]
     for (let i = 0; i < count.length; i++)
       if (count[i]! > most && skip.every((c) => near(i, c) > 6)) {
@@ -129,13 +139,19 @@ export function findTurf({ width, height, data }: Rgba, h: Mat3 | null, ground: 
     return { cell: best, colour: [r / n / N, g / n / N] as const, share: n / (total || 1) }
   }
   if (!total) return { colours: [[0.28, 0.5]], within: 0.07 }
-  const first = peak([])
+  const first = peak([], count)
   // White, grey and black all sit at a third each. Anything over a third of the way there isn't pitch.
   const grey = (c: readonly [number, number]) => Math.hypot(c[0] - 1 / 3, c[1] - 1 / 3)
   const colours = [first.colour]
   const used = [first.cell]
-  for (let n = 1; n < (ground?.floors ?? 2); n++) {
-    const next = peak(used)
+  // The patch is known to be ground, so its colour counts however little of it there is and however pale it is.
+  const strip = patch && peak([], onPatch)
+  if (strip && onPatch.reduce((s, n) => s + n, 0) > 150 && near(strip.cell, first.cell) > 2) {
+    colours.push(strip.colour)
+    used.push(strip.cell)
+  }
+  for (let n = colours.length; n < (ground?.floors ?? 2); n++) {
+    const next = peak(used, count)
     used.push(next.cell)
     if (next.share > 0.02 && grey(next.colour) > 0.06) colours.push(next.colour)
   }
@@ -205,15 +221,15 @@ export function findPlayers(image: Rgba, h: Mat3, ground: Ground, turf: Turf): P
     const r = Math.max(1.6, 0.13 * sizeAt(h, back, [x, y])[0])
     for (let j = Math.ceil(y - r); j <= y + r; j++) for (let i = Math.ceil(x - r); i <= x + r; i++) if (j >= 0 && j < height && i >= 0 && i < w) line[j * w + i] = 1
   }
-  const body = mask.map((v, i) => (line[i] ? 0 : v))
-  for (let i = w * 5; i < body.length - w * 5; i++) {
+  const solid = mask.map((v, i) => (line[i] ? 0 : v))
+  for (let i = w * 5; i < solid.length - w * 5; i++) {
     if (!line[i] || !mask[i]) continue
     let [up, down] = [false, false]
     for (let k = 1; k <= 5; k++) {
-      up ||= !!body[i - k * w] && !line[i - k * w]
-      down ||= !!body[i + k * w] && !line[i + k * w]
+      up ||= !!solid[i - k * w] && !line[i - k * w]
+      down ||= !!solid[i + k * w] && !line[i + k * w]
     }
-    if (up && down) body[i] = 2
+    if (up && down) solid[i] = 2
   }
 
   const label = new Int32Array(w * height)
@@ -224,8 +240,8 @@ export function findPlayers(image: Rgba, h: Mat3, ground: Ground, turf: Turf): P
     if (inPlay(apply(back, foot), ground)) found.push({ foot, height: tall, width: wide, colour: shirtColour(image, turf, x, y, tall, wide), score: 0.3 })
   }
   const stack: number[] = []
-  for (let s = 0; s < body.length; s++) {
-    if (!body[s] || label[s]) continue
+  for (let s = 0; s < solid.length; s++) {
+    if (!solid[s] || label[s]) continue
     const pixels: number[] = []
     stack.push(s)
     label[s] = 1
@@ -243,15 +259,21 @@ export function findPlayers(image: Rgba, h: Mat3, ground: Ground, turf: Turf): P
           const [nx, ny] = [x + dx, y + dy]
           if (nx < 0 || ny < 0 || nx >= w || ny >= height) continue
           const j = ny * w + nx
-          if (body[j] && !label[j]) {
+          if (solid[j] && !label[j]) {
             label[j] = 1
             stack.push(j)
           }
         }
     }
     const [across, up] = sizeAt(h, back, [(x0 + x1) / 2, y1])
-    const tall = 1.8 * up
-    const wide = 0.62 * across
+    const body = bodies[ground.follows]
+    const tall = body.tall * up
+    const wide = body.wide * across
+    if (ground.follows === 'horses') {
+      // There is one in the arena at a time, and it may be side on or end on.
+      if (pixels.length > 0.15 * tall * wide && y1 - y0 > 0.5 * tall && y1 - y0 < 1.4 * tall && x1 - x0 < 1.5 * wide) add((x0 + x1) / 2, y1, y1 - y0 + 1, x1 - x0 + 1)
+      continue
+    }
     if (pixels.length < Math.max(8, 0.13 * tall * wide) || y1 - y0 < 0.45 * tall) continue
     if (x1 - x0 < 0.95 * tall && y1 - y0 < 1.25 * tall && pixels.length < 1.05 * tall * wide) {
       add((x0 + x1) / 2, y1, y1 - y0 + 1, Math.max(wide, x1 - x0 + 1))

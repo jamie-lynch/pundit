@@ -127,6 +127,7 @@ aside h2.title { font-size: 1.25rem; line-height: 1.2; }
 .plan { width: 100%; background: #234a2c; border-radius: 4px; touch-action: manipulation; }
 .plan[data-view=end] { display: block; width: auto; max-width: 100%; max-height: 420px; margin-inline: auto; }
 .plan polyline { fill: none; stroke: #fff; stroke-width: var(--w); opacity: 0.85; pointer-events: none; }
+.plan .letter { fill: #fff; font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .spot { cursor: pointer; }
 .plan .net { stroke-width: calc(var(--w) * 2); opacity: 0.45; }
 .spot circle { fill: #141412; stroke: #fff; stroke-width: var(--w); }

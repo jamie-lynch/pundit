@@ -11,6 +11,7 @@ export const tools: { id: Tool; name: string; hint: string; key: string }[] = [
   { id: 'curve', name: 'Curve', hint: 'Tap points along the curve. Tap the last one again to finish.', key: '4' },
   { id: 'pen', name: 'Pen', hint: 'Draw freely.', key: '5' },
   { id: 'area', name: 'Area', hint: 'Drag a box, or tap the corners and tap the first one again to finish.', key: '6' },
+  { id: 'circle', name: 'Circle', hint: 'Drag from the centre to the edge. It shows how far across it is.', key: 'o' },
   { id: 'distance', name: 'Distance', hint: 'Drag between two places to measure them.', key: '7' },
   { id: 'offside', name: 'Offside', hint: 'Tap a player or the pitch. This is a guide, not a ruling.', key: '8' },
   { id: 'spot', name: 'Spotlight', hint: 'Tap a player. Tap again to take it off.', key: '9' },

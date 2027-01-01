@@ -1,6 +1,6 @@
 /** Turns drawings into shapes on a canvas. Everything on the pitch goes through the pitch's place in the picture. */
 import { apply, dist, inv, project, projectPath, scaleAt, type Mat3, type Pt } from '../pitch/geometry.ts'
-import type { PitchSize } from '../pitch/sports.ts'
+import type { PitchSize, Sport } from '../pitch/sports.ts'
 import type { Item, Look, Tracking } from '../model.ts'
 import { trailOf, whereIs, type Found } from '../follow.ts'
 
@@ -14,6 +14,8 @@ export interface View {
   camera: Mat3 | null
   tracking: Tracking | null
   size: PitchSize | null
+  /** How big drawings are on this sport's pitch. */
+  scale: Sport['scale']
   look: Look
 }
 export interface Shown {
@@ -23,8 +25,6 @@ export interface Shown {
 }
 
 const GROW = 0.45
-/** Anything narrower than this is filmed from closer, so drawings on it are made smaller. */
-const COURT = 20
 /** Seconds of someone's path that a new trail shows. */
 export const TRAIL = 4
 const ease = (t: number) => 1 - (1 - Math.max(0, Math.min(1, t))) ** 3
@@ -33,14 +33,16 @@ interface Surface {
   m: Mat3
   /** Everything is drawn in proportion to this. About a metre, in the units the points use. */
   unit: number
+  /** The same for rings round whoever is followed. */
+  round: number
   /** How flat a circle on the ground looks, when there is no pitch to say. */
   squash: number
 }
 function surface(item: Item, v: View): Surface | null {
   const k = v.width
-  if (item.space === 'picture') return { m: [k, 0, 0, 0, k, 0, 0, 0, 1], unit: 0.018, squash: 0.42 }
+  if (item.space === 'picture') return { m: [k, 0, 0, 0, k, 0, 0, 0, 1], unit: 0.018, round: 0.018, squash: 0.42 }
   if (!v.camera) return null
-  return { m: v.camera.map((n, i) => (i < 6 ? n * k : n)), unit: v.size && v.size.width < COURT ? 0.7 : 1, squash: 1 }
+  return { m: v.camera.map((n, i) => (i < 6 ? n * k : n)), unit: v.scale.lines, round: v.scale.rings, squash: 1 }
 }
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
@@ -133,8 +135,8 @@ export function ribbon(path: readonly Pt[], half: number, head: number, thin = 1
   return { body: [...left, ...right], tip }
 }
 
-const circle = ([x, y]: Pt, r: number, squash = 1): Pt[] =>
-  Array.from({ length: 48 }, (_, i) => [x + r * Math.cos((i / 24) * Math.PI), y + r * squash * Math.sin((i / 24) * Math.PI)] as const)
+export const circle = ([x, y]: Pt, r: number, squash = 1, n = 48): Pt[] =>
+  Array.from({ length: n }, (_, i) => [x + r * Math.cos((i / n) * 2 * Math.PI), y + r * squash * Math.sin((i / n) * 2 * Math.PI)] as const)
 
 function shape(c: Ctx, s: Surface, pts: readonly Pt[], colour: string, alpha = 1) {
   const path = projectPath(s.m, pts, true)
@@ -200,6 +202,11 @@ export function drawGround(c: Ctx, { item, age }: Shown, v: View): void {
       if (item.filled) shape(c, s, p, colour, 0.36)
       if (p.length > 1) outline(c, s, p, 0.14 * u, colour)
       break
+    case 'circle': {
+      const round = circle(p[0]!, dist(p[0]!, p[1]!), 1, 96)
+      stroke(c, s, upTo([...round, round[0]!], grown), 0.14 * u, 0, colour)
+      break
+    }
     case 'distance': {
       const [a, b] = upTo(p, grown) as [Pt, Pt]
       stroke(c, s, [a, b], 0.13 * u, 0, colour)
@@ -223,7 +230,7 @@ export function drawGround(c: Ctx, { item, age }: Shown, v: View): void {
     case 'ring':
       for (const f of follows(item, v)) {
         c.globalAlpha = f.strength
-        const r = (item.kind === 'spot' ? 1.35 : 1.1) * u * (0.6 + 0.4 * grown)
+        const r = (item.kind === 'spot' ? 1.35 : 1.1) * s.round * (0.6 + 0.4 * grown)
         if (item.kind === 'spot') shape(c, s, circle(f.at, r, s.squash), '#ffffff', 0.38)
         ring(c, s, f.at, r, 0.13 * u, item.kind === 'spot' ? '#ffffff' : colour)
       }
@@ -232,14 +239,14 @@ export function drawGround(c: Ctx, { item, age }: Shown, v: View): void {
       const f = follows(item, v)
       f.forEach((q, i) => {
         c.globalAlpha = q.strength
-        ring(c, s, q.at, 0.95 * u, 0.12 * u, colour)
+        ring(c, s, q.at, 0.95 * s.round, 0.12 * u, colour)
         const next = f[i + 1]
         if (!next) return
         c.globalAlpha = Math.min(q.strength, next.strength)
         // Start and finish at the rings, not in the middle of the players.
         const d = dist(q.at, next.at)
-        if (d < 2.2 * u) return
-        const k = (0.95 * u) / d
+        if (d < 2.2 * s.round) return
+        const k = (0.95 * s.round) / d
         const along = (t: number): Pt => [q.at[0] + (next.at[0] - q.at[0]) * t, q.at[1] + (next.at[1] - q.at[1]) * t]
         stroke(c, s, upTo([along(k), along(1 - k)], grown), 0.13 * u, 0, colour)
       })
@@ -309,7 +316,7 @@ export function drawTop(c: Ctx, { item, age }: Shown, v: View): void {
   c.save()
   if (item.kind === 'spot') {
     for (const f of follows(item, v)) {
-      const edge = projectPath(s.m, circle(f.at, 1.35 * s.unit, s.squash), true)
+      const edge = projectPath(s.m, circle(f.at, 1.35 * s.round, s.squash), true)
       if (edge.length < 8) continue
       const xs = edge.map((p) => p[0])
       const [x0, x1] = [Math.min(...xs), Math.max(...xs)]
@@ -340,6 +347,14 @@ export function drawTop(c: Ctx, { item, age }: Shown, v: View): void {
     if (q[2] > 0) {
       c.globalAlpha = grown
       label(c, `${dist(a, b).toFixed(1)} m`, q[0] / q[2], q[1] / q[2] - v.width * 0.008, v, '#141412', '#ffffff')
+    }
+  }
+  if (item.kind === 'circle') {
+    const [a, b] = item.points as [Pt, Pt]
+    const q = project(s.m, a)
+    if (q[2] > 0 && dist(a, b) > 0.05) {
+      c.globalAlpha = grown
+      label(c, `${(2 * dist(a, b)).toFixed(1)} m across`, q[0] / q[2], q[1] / q[2] + v.width * 0.013, v, '#141412', '#ffffff')
     }
   }
   if (item.kind === 'text' && item.text) {

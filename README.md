@@ -6,7 +6,7 @@ Draw on sports video in the browser. Drawings lie on the pitch, players run over
 
 ![A football clip with a spotlight, an area, an arrow and a ring drawn on the pitch](guide/present.jpg)
 
-It works for football, rugby union, rugby league, hockey, basketball and tennis. There is no server: videos are opened from your computer and stay there.
+It works for football, rugby union, rugby league, hockey, basketball, tennis, cricket and dressage. There is no server: videos are opened from your computer and stay there.
 
 ## Using it
 

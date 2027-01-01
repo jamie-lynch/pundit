@@ -8,7 +8,7 @@ import { openVideo, type Frames } from '../video/frames.ts'
 import { buildTracking, fromPicture, solveCamera, Surveyor, toPicture, WORK_WIDTH, type Survey } from './clip.ts'
 import { toGrey, type Rgba } from './image.ts'
 import { ridges, snap } from './lines.ts'
-import { findPeople, toPlayers } from './model.ts'
+import { findFigures, toPlayers } from './model.ts'
 import { findPlayers, findTurf, groundOf, type Ground, type Player, type Turf } from './players.ts'
 
 export interface Pitch {
@@ -61,7 +61,7 @@ function getFinder() {
       if (gpu) session = await ort.InferenceSession.create(bytes.slice(0), { executionProviders: ['webgpu'] }).catch(() => null)
       session ??= await ort.InferenceSession.create(bytes, { executionProviders: ['wasm'] })
       const ready = session
-      return { byColour: false, find: async (image: Rgba, h: Mat3, ground: Ground, turf: Turf) => toPlayers(await findPeople(ready, ort, image), image, h, ground, turf) }
+      return { byColour: false, find: async (image: Rgba, h: Mat3, ground: Ground, turf: Turf) => toPlayers(await findFigures(ready, ort, image, ground.follows), image, h, ground, turf) }
     } catch (e) {
       console.warn('Finding players by colour instead of with the model.', e)
       return { byColour: true, find: async (image: Rgba, h: Mat3, ground: Ground, turf: Turf) => findPlayers(image, h, ground, turf) }
@@ -134,7 +134,8 @@ self.onmessage = ({ data }: MessageEvent<Ask & { id: number }>) => {
       if (data.type === 'track') await track(id, data)
       else if (data.type === 'look') await look(id, data)
       else {
-        const s = snap(fromPicture(data.h), ridges(toGrey(pixels(data.image))), sports[data.pitch.sport].markings(data.pitch.size), { reach: 9, steps: 12, hold: 0.02 })
+        const { level } = sports[data.pitch.sport]
+        const s = snap(fromPicture(data.h), ridges(toGrey(pixels(data.image))), sports[data.pitch.sport].markings(data.pitch.size), { reach: 9, steps: 12, hold: 0.02, ...(level && { level: 'fresh' }) })
         post({ id, type: 'snap', h: toPicture(s.h), fit: s.fit, seen: s.seen })
       }
     } catch (e) {

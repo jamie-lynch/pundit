@@ -40,7 +40,7 @@ export class Surveyor {
 /** Line-ups are given by frame number within the clip, in picture widths. */
 export function solveCamera({ moves, lines }: Survey, lineups: ReadonlyMap<number, Mat3>, ground: Ground): Tracking['camera'] {
   const work = new Map([...lineups].map(([f, h]) => [f, fromPicture(h)]))
-  return followCamera(moves, lines, work, ground.markings).map((c) => c && { h: toPicture(c.h), fit: c.fit })
+  return followCamera(moves, lines, work, ground.markings, ground.level).map((c) => c && { h: toPicture(c.h), fit: c.fit })
 }
 
 export function buildTracking(from: number, camera: Tracking['camera'], players: readonly (readonly Player[])[], fps: number, every: number, turf: TurfColour | null): Tracking {

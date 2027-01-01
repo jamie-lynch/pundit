@@ -134,6 +134,13 @@ describe('Touchline clip lists', () => {
     const csv = 'Recording,In,Out,Moment,Set,Games,Points,Server,Action,Point to,Won,Highlight,Note\n,10:48:15:00,10:48:40:00,10:48:30:00,2,1–2,,Vale,"Winner, Lindqvist",Lindqvist,Break of serve,,\n'
     expect(readClipList(csv)).toMatchObject({ sport: 'tennis', clips: [{ name: 'Set 2, Winner, Lindqvist, break of serve' }] })
   })
+  it('reads cricket, and the two horse sports', () => {
+    const row = (head: string, cells: string) => readClipList(`Recording,In,Out,Moment,${head},Highlight,Note\nMain,10:00:00:00,10:00:25:00,10:00:15:00,${cells},,\n`)
+    expect(row('Innings,Over,Batter,Bowler,Runs,Action,Score', 'Harbour,2.2,Reyes,Dunne,0,"Wicket, Reyes c Voss b Dunne, 10",15–1')).toMatchObject({ sport: 'cricket', clips: [{ name: 'Harbour, over 2.2, Wicket, Reyes c Voss b Dunne, 10' }] })
+    expect(row('Number,Rider,Horse,Action,Movement,Marks,Percentage,Result', '11,Idris Kone,Larkspur,Error of course,,,,')).toMatchObject({ sport: 'dressage', clips: [{ name: 'Idris Kone, Larkspur, Error of course' }] })
+    // There is no show jumping arena, because every course is different.
+    expect(row('Round,Number,Rider,Horse,Action,Fence,Penalties,Time,Result', 'First round,27,Tomas Reyes,Copper Kettle,Knocked down at fence 7B,7B,4,,')).toMatchObject({ sport: null, clips: [{ name: 'Tomas Reyes, Copper Kettle, Knocked down at fence 7B' }] })
+  })
   const csv = '\uFEFFRecording,In,Out,Moment,Minute,Clock,Period,Team,Action,Number,Player,Home score,Away score,Highlight,Note\r\nMain,00:12:05:10,00:12:30:10,00:12:20:10,12,11:42,First half,Harbour,Try,14,"O\'Neill, Sam",5,0,Yes,"Say ""wow"""\r\nMain,,,,14,,First half,Harbour,Yellow card,,,,,,\r\n'
   it('reads the CSV, skipping entries with no place in the video', () => {
     const { clips } = readClipList(csv)

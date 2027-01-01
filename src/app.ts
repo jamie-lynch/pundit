@@ -7,8 +7,9 @@ import { cameraAt, peopleAt } from './follow.ts'
 import { defaultLook, newId, unpack, type Clip, type Ink, type Item, type Kind, type Project } from './model.ts'
 import { FIRST_CUT, MOST_TRACKED } from './limits.ts'
 import { Output } from './output.ts'
-import { apply, homography, type Mat3, type Pt } from './pitch/geometry.ts'
-import { sports, viewOf, type PitchSize, type SportId, type View } from './pitch/sports.ts'
+import { apply, type Mat3, type Pt } from './pitch/geometry.ts'
+import { lineUp } from './pitch/level.ts'
+import { canSnap, inWords, sports, viewOf, type PitchSize, type SportId, type View } from './pitch/sports.ts'
 import { Player } from './player.ts'
 import { sceneOf, shownAt, type Glance } from './scene.ts'
 import * as storage from './storage.ts'
@@ -622,7 +623,7 @@ export class App {
     const h = clip.height / clip.width
     // Start from what is already there, if anything, so a small slip only needs a small fix.
     const inView = now ? sports[sport].landmarks(size).map((l) => ({ id: l.id, at: apply(now, l.at) })).filter((m) => m.at[0] > 0.02 && m.at[0] < 0.98 && m.at[1] > 0.02 && m.at[1] < h - 0.02) : []
-    this.store.set({ lining: { frame, sport, size, view: now ? viewOf(now, size) : sports[sport].view, marks: spread(inView, 6), active: null, rough: null, snapped: null, snap: true }, selected: null })
+    this.store.set({ lining: { frame, sport, size, view: now ? viewOf(now, size, sports[sport]) : sports[sport].view, marks: spread(inView, 6), active: null, rough: null, snapped: null, snap: true }, selected: null })
     this.relined()
   }
   setLining(change: Partial<Lining>): void {
@@ -649,10 +650,11 @@ export class App {
     if (!lining) return
     const spots = new Map(sports[lining.sport].landmarks(lining.size).map((l) => [l.id, l.at]))
     const marks = lining.marks.filter((m) => spots.has(m.id))
-    const rough = homography(marks.map((m) => spots.get(m.id)!), marks.map((m) => m.at))
+    const { clip } = this
+    const rough = lineUp(sports[lining.sport], marks.map((m) => spots.get(m.id)!), marks.map((m) => m.at), 1, clip ? clip.height / clip.width : 9 / 16)
     this.store.set({ lining: { ...lining, rough, snapped: null } })
     const turn = ++this.lineTurn
-    if (!rough || !lining.snap) return
+    if (!rough || !lining.snap || !canSnap(lining)) return
     // Wait for dragging to stop.
     setTimeout(async () => {
       if (turn !== this.lineTurn) return
@@ -723,7 +725,7 @@ export class App {
           type: 'track', key: [source, clip.first, clip.last].join('|'), video, first: clip.first, last: clip.last,
           lineups: clip.lineups.filter((l) => l.frame >= clip.first && l.frame <= clip.last).map((l) => [l.frame, l.h]), pitch: { sport: clip.sport, size: clip.size },
         },
-        (p) => report({ camera: 'Following the camera', model: 'Loading the player finder', players: 'Finding the players' }[p.stage], p.stage === 'camera' ? p.share * 0.35 : 0.35 + p.share * 0.65),
+        (p) => report({ camera: 'Following the camera', model: inWords('Loading the player finder', clip.sport), players: inWords('Finding the players', clip.sport) }[p.stage], p.stage === 'camera' ? p.share * 0.35 : 0.35 + p.share * 0.65),
       )
       const done = unpack(tracking)
       this.store.set({ job: null })
@@ -732,7 +734,7 @@ export class App {
       this.say(
         [
           lost ? `Tracked all but ${count(lost, 'frame')}. Line up the pitch on one of the missing frames to fill them in.` : 'Tracked the whole clip.',
-          byColour && 'The player finder didn’t load, so players were found by colour, which is less reliable.',
+          byColour && inWords('The player finder didn’t load, so players were found by colour, which is less reliable.', clip.sport),
         ].filter(Boolean).join(' '),
         lost > 0 || byColour,
       )

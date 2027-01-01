@@ -8,6 +8,7 @@ const paths: Record<string, ReactNode> = {
   curve: <><path d="M4 18C7 6 14 20 20 6" /><circle cx="4" cy="18" r="1.6" fill="currentColor" /><circle cx="20" cy="6" r="1.6" fill="currentColor" /></>,
   pen: <path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4" />,
   area: <path d="M5 8l9-4 6 8-5 8-10-3z" fill="currentColor" fillOpacity=".3" />,
+  circle: <><ellipse cx="12" cy="13" rx="9.5" ry="6" /><circle cx="12" cy="13" r="1.5" fill="currentColor" stroke="none" /></>,
   distance: <path d="M3 12h18M3 7v10M21 7v10" />,
   offside: <><path d="M9 3v18" /><path d="M9 3h9v18H9" fill="currentColor" fillOpacity=".3" stroke="none" /></>,
   spot: <><path d="M10 2h4l3.5 16h-11z" fill="currentColor" fillOpacity=".35" stroke="none" /><ellipse cx="12" cy="18" rx="7" ry="3" /></>,

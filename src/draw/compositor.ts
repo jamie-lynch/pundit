@@ -12,17 +12,16 @@ precision highp float;
 in vec2 uv; out vec4 o;
 uniform sampler2D video, under, over, people;
 uniform vec2 pixel;
-uniform vec3 turfA, turfB;
-uniform float within;
+// Shares of red and green, then how far from them still counts. A limit of 0 means there is no such colour.
+uniform vec3 turfA, turfB, turfC;
+float unlike(vec2 q, vec3 turf){ return turf.z > 0.0 ? distance(q, turf.xy) / turf.z : 99.0; }
 // How unlike the pitch a colour is: 0 is grass, 1 is certainly something else.
 float notTurf(vec2 at){
   vec3 c = texture(video, at).rgb * 255.0;
   float s = c.r + c.g + c.b + 1.0;
   vec2 q = c.rg / s;
-  float d = distance(q, turfA.xy);
-  if (turfB.z > 0.5) d = min(d, distance(q, turfB.xy));
-  float w = within * (s < 90.0 ? 1.4 : 1.0);
-  return smoothstep(w * 0.7, w * 1.15, d);
+  float d = min(unlike(q, turfA), min(unlike(q, turfB), unlike(q, turfC))) / (s < 90.0 ? 1.4 : 1.0);
+  return smoothstep(0.7, 1.15, d);
 }
 void main(){
   vec3 c = texture(video, uv).rgb;
@@ -30,7 +29,7 @@ void main(){
   if (u.a > 0.0) {
     float near = texture(people, uv).r;
     float front = 0.0;
-    if (near > 0.0 && turfA.z > 0.5) {
+    if (near > 0.0 && turfA.z > 0.0) {
       front = (notTurf(uv) * 2.0 + notTurf(uv + vec2(pixel.x, 0.0)) + notTurf(uv - vec2(pixel.x, 0.0))
              + notTurf(uv + vec2(0.0, pixel.y)) + notTurf(uv - vec2(0.0, pixel.y))) / 6.0;
       front = smoothstep(0.25, 0.7, front) * smoothstep(0.1, 0.6, near);
@@ -142,10 +141,11 @@ export class Compositor {
       c.filter = 'none'
     } : null)
     const at = (name: string) => gl.getUniformLocation(program, name)
-    const [a, b] = scene.turf?.colours ?? []
-    gl.uniform3f(at('turfA'), a?.[0] ?? 0, a?.[1] ?? 0, a ? 1 : 0)
-    gl.uniform3f(at('turfB'), b?.[0] ?? 0, b?.[1] ?? 0, b ? 1 : 0)
-    gl.uniform1f(at('within'), scene.turf?.within ?? 0)
+    ;['turfA', 'turfB', 'turfC'].forEach((name, i) => {
+      const { turf } = scene
+      const c = turf?.colours[i]
+      gl.uniform3f(at(name), c?.[0] ?? 0, c?.[1] ?? 0, turf && c ? (turf.each?.[i] ?? turf.within) : 0)
+    })
     gl.uniform2f(at('pixel'), 1 / w, 1 / h)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
   }

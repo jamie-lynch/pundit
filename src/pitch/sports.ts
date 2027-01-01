@@ -1,6 +1,6 @@
-import type { Pt } from './geometry.ts'
+import { apply, type Mat3, type Pt } from './geometry.ts'
 
-export type SportId = 'football' | 'union' | 'league' | 'hockey'
+export type SportId = 'football' | 'union' | 'league' | 'hockey' | 'basketball' | 'tennis'
 
 export interface PitchSize {
   /** Goal line to goal line, in metres. x runs along it. */
@@ -11,6 +11,8 @@ export interface PitchSize {
 export interface Marking {
   points: Pt[]
   dashed?: boolean
+  /** Part of the plan, such as a net, but not a line on the ground. */
+  unpainted?: boolean
 }
 /** A spot on the pitch that is easy to point at in a picture. */
 export interface Landmark {
@@ -18,6 +20,7 @@ export interface Landmark {
   name: string
   at: Pt
 }
+export type View = 'side' | 'end'
 export interface Sport {
   id: SportId
   name: string
@@ -26,12 +29,21 @@ export interface Sport {
   limits: { length: [number, number]; width: [number, number] }
   /** Extra playing area past each goal line. */
   inGoal: number
+  /** How far outside the lines people still count as playing, past each end and each side. */
+  runOff: { ends: number; sides: number }
+  /** Most colours the playing surface is likely to have, with its surround. */
+  floors: number
+  /** Whether the game has an offside line. */
+  offside: boolean
+  /** Where the camera usually is: beside the pitch, or behind one end. */
+  view: View
   markings: (size: PitchSize) => Marking[]
   landmarks: (size: PitchSize) => Landmark[]
 }
 
 const arc = (cx: number, cy: number, r: number, from: number, to: number): Pt[] => {
-  const n = Math.max(4, Math.ceil((Math.abs(to - from) * r) / 0.6))
+  // An even number, so that a full circle has the same points on both sides.
+  const n = Math.max(4, 2 * Math.ceil((Math.abs(to - from) * r) / 1.2))
   return Array.from({ length: n + 1 }, (_, i) => {
     const a = from + ((to - from) * i) / n
     return [cx + r * Math.cos(a), cy + r * Math.sin(a)] as const
@@ -70,12 +82,17 @@ function crossings(xs: readonly (readonly [string, string, number])[], ys: reado
   return xs.flatMap(([xi, xn, x]) => ys.map(([yi, yn, y]) => ({ id: `${xi}-${yi}`, name: `${xn}, ${yn}`, at: [x, y] as Pt })))
 }
 
+/** True of every game on a big field. */
+const field = { runOff: { ends: 1.5, sides: 1.5 }, floors: 2, view: 'side' } as const
+
 const football: Sport = {
   id: 'football',
   name: 'Football',
   size: { length: 105, width: 68 },
   limits: { length: [90, 120], width: [45, 90] },
   inGoal: 0,
+  ...field,
+  offside: true,
   markings(size) {
     const m = size.width / 2
     const half = Math.acos(5.5 / 9.15)
@@ -138,6 +155,8 @@ const union: Sport = {
   size: { length: 100, width: 68 },
   limits: { length: [85, 100], width: [55, 70] },
   inGoal: 10,
+  ...field,
+  offside: true,
   markings(size) {
     const { length: L, width: W } = size
     return [
@@ -179,6 +198,8 @@ const league: Sport = {
   size: { length: 100, width: 68 },
   limits: { length: [88, 100], width: [55, 70] },
   inGoal: 8,
+  ...field,
+  offside: true,
   markings(size) {
     const { length: L, width: W } = size
     return [
@@ -229,6 +250,8 @@ const hockey: Sport = {
   size: { length: 91.4, width: 55 },
   limits: { length: [91.4, 91.4], width: [55, 55] },
   inGoal: 0,
+  ...field,
+  offside: false,
   markings(size) {
     const { length: L, width: W } = size
     const m = W / 2
@@ -281,5 +304,127 @@ const hockey: Sport = {
   },
 }
 
-export const sports: Record<SportId, Sport> = { football, union, league, hockey }
-export const sportList: readonly Sport[] = [football, union, league, hockey]
+/** FIBA lines. */
+const basketball: Sport = {
+  id: 'basketball',
+  name: 'Basketball',
+  size: { length: 28, width: 15 },
+  limits: { length: [22, 28.7], width: [12, 15.3] },
+  inGoal: 0,
+  runOff: { ends: 1.5, sides: 1.5 },
+  floors: 3,
+  offside: false,
+  view: 'side',
+  markings(size) {
+    const { length: L, width: W } = size
+    const m = W / 2
+    // The three-point line runs straight, 0.9 m in from the side, until it meets the curve.
+    const side = m - 0.9
+    const turn = Math.asin(side / 6.75)
+    const curve = (flip: boolean, cx: number, r: number, half: number) => (flip ? arc(cx, m, r, -half, half) : arc(cx, m, r, Math.PI + half, Math.PI - half))
+    return [
+      outline(size, 0),
+      line(...across(L / 2, W)),
+      line(...arc(L / 2, m, 1.8, 0, 2 * Math.PI)),
+      ...bothEnds(size, (x, flip) => [
+        line([x(0), m - 2.45], [x(5.8), m - 2.45], [x(5.8), m + 2.45], [x(0), m + 2.45]),
+        line(...curve(flip, x(5.8), 1.8, Math.PI / 2)),
+        line([x(0), 0.9], ...curve(flip, x(1.575), 6.75, turn), [x(0), W - 0.9]),
+        line([x(1.2), m - 1.25], ...curve(flip, x(1.575), 1.25, Math.PI / 2), [x(1.2), m + 1.25]),
+      ]),
+    ]
+  },
+  landmarks({ length: L, width: W }) {
+    const m = W / 2
+    return [
+      ...crossings(
+        [
+          ['left', 'Left baseline', 0],
+          ['half', 'Halfway line', L / 2],
+          ['right', 'Right baseline', L],
+        ],
+        [
+          ['near', 'near sideline', 0],
+          ['far', 'far sideline', W],
+        ],
+      ),
+      { id: 'circle-near', name: 'Centre circle, near side of halfway', at: [L / 2, m - 1.8] },
+      { id: 'circle-far', name: 'Centre circle, far side of halfway', at: [L / 2, m + 1.8] },
+      ...ends.flatMap(([e, E]) => {
+        const x = (v: number) => (e === 'left' ? v : L - v)
+        return [
+          { id: `${e}-three-top`, name: `${E} three-point line, top of the curve`, at: [x(1.575 + 6.75), m] as Pt },
+          { id: `${e}-free-top`, name: `${E} free-throw circle, top of the curve`, at: [x(5.8 + 1.8), m] as Pt },
+          ...sides.flatMap(([s, S]) => {
+            const y = (v: number) => (s === 'near' ? m - v : m + v)
+            return [
+              { id: `${e}-key-line-${s}`, name: `${E} key, baseline, ${S}`, at: [x(0), y(2.45)] as Pt },
+              { id: `${e}-key-front-${s}`, name: `${E} key, free-throw line, ${S}`, at: [x(5.8), y(2.45)] as Pt },
+              { id: `${e}-three-line-${s}`, name: `${E} three-point line, baseline, ${S}`, at: [x(0), y(m - 0.9)] as Pt },
+            ]
+          }),
+        ]
+      }),
+    ]
+  },
+}
+
+const tennis: Sport = {
+  id: 'tennis',
+  name: 'Tennis',
+  size: { length: 23.77, width: 10.97 },
+  limits: { length: [23.77, 23.77], width: [10.97, 10.97] },
+  inGoal: 0,
+  // Players stand well behind the baseline, and chase balls far outside the lines.
+  runOff: { ends: 6.4, sides: 3.7 },
+  floors: 2,
+  offside: false,
+  view: 'end',
+  markings(size) {
+    const { length: L, width: W } = size
+    return [
+      outline(size, 0),
+      line(...along(1.37, 0, L)),
+      line(...along(W - 1.37, 0, L)),
+      line(...along(W / 2, L / 2 - 6.4, L / 2 + 6.4)),
+      ...[L / 2 - 6.4, L / 2 + 6.4].map((x) => line([x, 1.37], [x, W - 1.37])),
+      ...bothEnds(size, (x) => [line([x(0), W / 2], [x(0.1), W / 2])]),
+      { points: [[L / 2, -0.91], [L / 2, W + 0.91]], unpainted: true },
+    ]
+  },
+  landmarks({ length: L, width: W }) {
+    const at = [
+      ['near', 'near doubles sideline', 0],
+      ['near-in', 'near singles sideline', 1.37],
+      ['far-in', 'far singles sideline', W - 1.37],
+      ['far', 'far doubles sideline', W],
+    ] as const
+    return [
+      ...crossings([['left', 'Left baseline', 0], ['right', 'Right baseline', L]], [...at, ['mark', 'centre mark', W / 2]]),
+      ...crossings([['left-serve', 'Left service line', L / 2 - 6.4], ['right-serve', 'Right service line', L / 2 + 6.4]], [at[1], ['mid', 'centre line', W / 2], at[2]]),
+    ]
+  },
+}
+
+/** From behind an end, left and right become near and far, and near and far become right and left. */
+const turns: Record<string, string> = { left: 'near', right: 'far', near: 'right', far: 'left' }
+export function nameFrom(name: string, view: View): string {
+  if (view === 'side') return name
+  return name.replace(/\b(left|right|near|far)\b/gi, (w) => {
+    const to = turns[w.toLowerCase()]!
+    return w[0] === w[0]!.toUpperCase() ? to[0]!.toUpperCase() + to.slice(1) : to
+  })
+}
+
+/** Which way a lined-up pitch is being looked at: along it, or across it. */
+export function viewOf(h: Mat3, { length, width }: PitchSize): View {
+  const steep = (a: Pt, b: Pt) => {
+    const [p, q] = [apply(h, a), apply(h, b)]
+    return Math.abs(q[1] - p[1]) / (Math.hypot(q[0] - p[0], q[1] - p[1]) || 1)
+  }
+  const [x, y] = [length / 2, width / 2]
+  return steep([x - 1, y], [x + 1, y]) > steep([x, y - 1], [x, y + 1]) ? 'end' : 'side'
+}
+
+export const sportList: readonly Sport[] = [football, union, league, hockey, basketball, tennis]
+export const sports = Object.fromEntries(sportList.map((s) => [s.id, s])) as Record<SportId, Sport>

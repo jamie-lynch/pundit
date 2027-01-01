@@ -6,12 +6,13 @@ import { spawn } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium } from '@playwright/test'
 import { createServer } from 'vite'
+import { sports } from '../src/pitch/sports.ts'
 
 const FPS = 25
 const args = process.argv.slice(2)
 const still = args.includes('--still') ? Number(args[args.indexOf('--still') + 1]) : null
-const wanted = args.filter((a) => /^(football|union|league|hockey)$/.test(a))
-const list = wanted.length ? wanted : ['football', 'union', 'league', 'hockey']
+const wanted = args.filter((a) => a in sports)
+const list = wanted.length ? wanted : Object.keys(sports)
 
 mkdirSync('work', { recursive: true })
 const server = await createServer({ server: { port: 0, hmr: false }, logLevel: 'error' })

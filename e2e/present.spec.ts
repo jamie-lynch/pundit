@@ -80,6 +80,12 @@ test('every tool draws something, and undo takes each one away', async ({ page }
     await tap(page, ...b)
     await drew()
   }
+  // A trail needs someone to follow.
+  const t = await (await page.request.get('/clips/football.json')).json()
+  const who = t.paths.find((p: { start: number; points: number[] }) => p.start < 50 && p.points.length > 5 * 155 && p.points[(155 - p.start) * 5]! > 70)
+  await tool(page, 'Trail')
+  await tap(page, ...(await onPitch(page, 'football', 155, [who.points.slice((155 - who.start) * 5, (155 - who.start) * 5 + 2)]))[0]!)
+  await drew()
   await tool(page, 'Link')
   await tap(page, ...a)
   await tap(page, ...c)
@@ -90,8 +96,8 @@ test('every tool draws something, and undo takes each one away', async ({ page }
   await page.getByLabel('Label', { exact: true }).last().fill('Gap here')
   await page.keyboard.press('Enter')
   await drew()
-  expect(n).toBe(13)
-  for (let i = 0; i < 13; i++) await page.keyboard.press('Control+z')
+  expect(n).toBe(14)
+  for (let i = 0; i < 14; i++) await page.keyboard.press('Control+z')
   await expect(count).toHaveCount(0)
 })
 

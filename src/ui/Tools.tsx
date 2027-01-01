@@ -1,8 +1,8 @@
-import type { App } from '../app.ts'
+import { clipOf, type App } from '../app.ts'
 import type { Ink } from '../model.ts'
 import { useStore } from '../store.ts'
 import { Icon } from './icons.tsx'
-import { tools } from './keys.ts'
+import { toolsFor } from './keys.ts'
 
 export const inks: [Ink, string][] = [['main', 'Main colour'], ['second', 'Second colour'], ['white', 'White']]
 
@@ -13,7 +13,7 @@ export function Tools({ app, hidden }: { app: App; hidden: boolean }) {
   return (
     <nav className="tools" aria-label="Drawing tools" hidden={hidden}>
       <div className="toolset">
-        {tools.map((t) => (
+        {toolsFor(clipOf(s)?.sport ?? null).map((t) => (
           <button key={t.id} type="button" className="tool" aria-pressed={s.tool === t.id} title={`${t.name} (${t.key.toUpperCase()})`} onClick={() => app.setTool(t.id)}>
             <Icon name={t.id} />
             <span>{t.name}</span>

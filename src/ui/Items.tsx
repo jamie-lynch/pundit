@@ -3,6 +3,7 @@ import type { Item } from '../model.ts'
 import { useStore } from '../store.ts'
 import { Icon } from './icons.tsx'
 import { tools } from './keys.ts'
+import { TRAIL } from '../draw/shapes.ts'
 import { inks } from './Tools.tsx'
 
 export const nameOf = (i: Item): string => (i.kind === 'text' ? `“${i.text}”` : (tools.find((t) => t.id === i.kind)?.name ?? ''))
@@ -29,6 +30,11 @@ export function Chosen({ app }: { app: App }) {
         </div>
       )}
       {item.kind === 'area' && <label className="check"><input type="checkbox" checked={item.filled} onChange={(e) => set({ filled: e.target.checked })} />Filled in</label>}
+      {item.kind === 'trail' && (
+        <label className="field">Last {item.seconds ?? TRAIL} {item.seconds === 1 ? 'second' : 'seconds'}
+          <input type="range" min={1} max={10} step={1} value={item.seconds ?? TRAIL} onChange={(e) => set({ seconds: +e.target.value }, 'seconds')} onPointerUp={() => app.settle()} onKeyUp={() => app.settle()} />
+        </label>
+      )}
       {item.space === 'pitch' && item.kind !== 'text' && <label className="check"><input type="checkbox" checked={item.over} onChange={(e) => set({ over: e.target.checked })} />In front of players</label>}
       {item.follow.length > 0 && item.space === 'pitch' && <p className="aside">If it follows the wrong player, go to where it goes wrong and drag it to the right one.</p>}
       <button type="button" onClick={() => app.remove(item.id)}><Icon name="clear" /><span>Delete</span></button>

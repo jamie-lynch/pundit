@@ -135,7 +135,7 @@ function Lines({ app }: { app: App }) {
   return (
     <>
       {h &&
-        sports[lining.sport].markings(lining.size).map((m, i) => (
+        sports[lining.sport].markings(lining.size).filter((m) => !m.unpainted).map((m, i) => (
           <polyline key={i} className="marking" points={projectPath(h, m.points, false).map((p) => p.map((v) => v.toFixed(5)).join(',')).join(' ')} />
         ))}
       {lining.marks.map((m) => (

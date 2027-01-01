@@ -8,13 +8,13 @@ import { ridges, samplePoints, snap } from './lines.ts'
 import { assign, linkPlayers } from './link.ts'
 import { strongest } from './model.ts'
 import { Motion, random } from './motion.ts'
-import { findPlayers, findTurf } from './players.ts'
+import { findPlayers, findTurf, groundOf, inPlay, unlike } from './players.ts'
 
 const W = 480
 const H = 270
 const sport = sports.football
 const markings = sport.markings(sport.size)
-const ground = { size: sport.size, inGoal: 0, markings }
+const ground = groundOf(sport, sport.size)
 /** Looks at the right-hand penalty area from behind the near touchline. */
 const view = homography(
   [[70, 5], [105, 5], [105, 60], [70, 60]],
@@ -139,4 +139,26 @@ it('keeps one box per person', () => {
 it('converts between picture widths and pixels without a shift', () => {
   const back = fromPicture(toPicture(view, 960), 960)
   expect(worst(back, view)).toBeLessThan(1e-6)
+})
+
+it('counts a tennis player behind the baseline as playing, but not a footballer behind the goal', () => {
+  const court = groundOf(sports.tennis, sports.tennis.size)
+  expect(inPlay([-4, 5], court)).toBe(true)
+  expect(inPlay([-4, 30], ground)).toBe(false)
+})
+
+describe('telling people from the floor by colour', () => {
+  const skins = { light: [205, 155, 130], dark: [110, 72, 55] }
+  const floors = { grass: [80, 130, 60], wood: [205, 165, 115], clay: [190, 105, 65], 'hard court': [60, 100, 160] }
+  const share = ([r, g, b]: readonly number[]) => [r! / (r! + g! + b! + 1), g! / (r! + g! + b! + 1)] as const
+  it.each(Object.entries(floors))('%s', (_, floor) => {
+    // The same floor in light and shade, with a little noise in the colour.
+    const rnd = random(4)
+    const data = new Uint8Array(100 * 100 * 4)
+    for (let i = 0; i < 10000; i++) data.set([...floor.map((v) => v * (i % 7 ? 1 : 0.6) + (rnd() - 0.5) * 8), 255], i * 4)
+    const turf = findTurf({ width: 100, height: 100, data }, null, null)
+    for (const skin of Object.values(skins)) expect(unlike(turf, ...share(skin))).toBeGreaterThan(1)
+    expect(unlike(turf, ...share(floor))).toBeLessThan(0.7)
+    expect(unlike(turf, ...share(floor.map((v) => v * 0.5)))).toBeLessThan(0.7)
+  })
 })

@@ -36,7 +36,7 @@ export function ridges({ width: w, height: h, data }: Grey, least = 9): Ridges {
 
 /** Points about every half metre along each marking. */
 export function samplePoints(markings: readonly Marking[], every = 0.5): { p: Pt; q: Pt; dashed: boolean }[] {
-  return markings.flatMap(({ points, dashed }) =>
+  return markings.filter((m) => !m.unpainted).flatMap(({ points, dashed }) =>
     points.slice(1).flatMap((b, i) => {
       const a = points[i]!
       const len = Math.hypot(b[0] - a[0], b[1] - a[1])

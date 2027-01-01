@@ -3,7 +3,7 @@ import { download } from './fetch.ts'
 import { anchorAt, peopleAt } from './follow.ts'
 import { defaultLook, unpack, type Clip, type Item, type Kind, type PackedTracking, type Project, type Tracking } from './model.ts'
 import type { Pt } from './pitch/geometry.ts'
-import { sports, type SportId } from './pitch/sports.ts'
+import { sportList, sports, type SportId } from './pitch/sports.ts'
 import { lengthOf, timeOf } from './timeline.ts'
 
 interface Sample {
@@ -67,6 +67,30 @@ const samples: Record<SportId, { name: string; note: string; freeze: number; sec
       { kind: 'arrow', points: [[81.4, 27.4], [90.6, 28.4]], after: 3.6, until: 2.2, ink: 'second' },
     ],
   },
+  basketball: {
+    name: 'Drive and kick',
+    note: 'Basketball. The drive off a screen pulls in the corner defender and leaves a shooter free.',
+    freeze: 112,
+    seconds: 6,
+    items: [
+      { kind: 'trail', on: [[23, 6.2]], after: 0, until: 1 },
+      { kind: 'ring', on: [[25, 5]], after: 1.4, until: 1.5, ink: 'second' },
+      { kind: 'spot', on: [[26, 0.7]], after: 2.6, until: 2.5 },
+      { kind: 'arrow', points: [[23.4, 5.4], [25.6, 1.5]], after: 3.6, until: 1.2 },
+    ],
+  },
+  tennis: {
+    name: 'Pulled wide, then in',
+    note: 'Tennis. Chased from one corner to the other, then a short ball to come in on.',
+    freeze: 108,
+    seconds: 6,
+    items: [
+      { kind: 'trail', on: [[-0.6, 9.7]], after: 0, until: 1.5 },
+      { kind: 'distance', points: [[-0.9, 2], [-0.9, 9.4]], after: 1.4, until: 0.6, ink: 'white' },
+      { kind: 'area', points: [[18, 0.2], [23.4, 0.2], [23.4, 4.6], [18, 4.6]], after: 2.6, until: 2, ink: 'second' },
+      { kind: 'arrow', points: [[1, 9.4], [20.6, 2.8]], after: 3.6, until: 1.4 },
+    ],
+  },
 }
 
 export function demoClip(sport: SportId, tracking: Tracking, base: string): Clip {
@@ -89,7 +113,7 @@ export function demoClip(sport: SportId, tracking: Tracking, base: string): Clip
 }
 
 export async function demoProject(base: string): Promise<Project> {
-  const ids: SportId[] = ['football', 'union', 'league', 'hockey']
+  const ids = sportList.map((s) => s.id)
   const clips = await Promise.all(
     ids.map(async (id) => {
       const r = await download(`${base}clips/${id}.json`).catch(() => {

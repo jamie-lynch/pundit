@@ -9,7 +9,7 @@ import { buildTracking, fromPicture, solveCamera, Surveyor, toPicture, WORK_WIDT
 import { toGrey, type Rgba } from './image.ts'
 import { ridges, snap } from './lines.ts'
 import { findPeople, toPlayers } from './model.ts'
-import { findPlayers, findTurf, type Ground, type Player, type Turf } from './players.ts'
+import { findPlayers, findTurf, groundOf, type Ground, type Player, type Turf } from './players.ts'
 
 export interface Pitch {
   sport: SportId
@@ -31,10 +31,6 @@ export type Answer =
   | { id: number; type: 'error'; message: string }
 
 const post = (a: Answer) => self.postMessage(a)
-
-function groundOf({ sport, size }: Pitch): Ground {
-  return { size, inGoal: sports[sport].inGoal, markings: sports[sport].markings(size) }
-}
 
 let canvas: OffscreenCanvas | null = null
 function pixels(image: ImageBitmap): Rgba {
@@ -77,7 +73,7 @@ function getFinder() {
 let kept: { key: string; survey: Survey } | null = null
 
 async function track(id: number, ask: Extract<Ask, { type: 'track' }>): Promise<void> {
-  const ground = groundOf(ask.pitch)
+  const ground = groundOf(sports[ask.pitch.sport], ask.pitch.size)
   let frames: Frames | null = null
   try {
     frames = await openVideo(ask.video)
@@ -121,7 +117,7 @@ async function track(id: number, ask: Extract<Ask, { type: 'track' }>): Promise<
 
 async function look(id: number, ask: Extract<Ask, { type: 'look' }>): Promise<void> {
   const image = pixels(ask.image)
-  const ground = groundOf(ask.pitch)
+  const ground = groundOf(sports[ask.pitch.sport], ask.pitch.size)
   const h = fromPicture(ask.h)
   const turf = findTurf(image, h, ground)
   const { find } = await getFinder()
@@ -138,7 +134,7 @@ self.onmessage = ({ data }: MessageEvent<Ask & { id: number }>) => {
       if (data.type === 'track') await track(id, data)
       else if (data.type === 'look') await look(id, data)
       else {
-        const s = snap(fromPicture(data.h), ridges(toGrey(pixels(data.image))), groundOf(data.pitch).markings, { reach: 9, steps: 12, hold: 0.02 })
+        const s = snap(fromPicture(data.h), ridges(toGrey(pixels(data.image))), sports[data.pitch.sport].markings(data.pitch.size), { reach: 9, steps: 12, hold: 0.02 })
         post({ id, type: 'snap', h: toPicture(s.h), fit: s.fit, seen: s.seen })
       }
     } catch (e) {

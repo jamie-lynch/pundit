@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { App } from '../app.ts'
-import { sportList, sports } from '../pitch/sports.ts'
-import { oddOneOut } from '../pitch/geometry.ts'
+import { nameFrom, sportList, sports } from '../pitch/sports.ts'
+import { oddOneOut, type Pt } from '../pitch/geometry.ts'
 import { useStore } from '../store.ts'
 
 /** Matching points on a plan of the pitch with the same points in the picture. */
@@ -9,15 +9,17 @@ export function LiningPanel({ app }: { app: App }) {
   const l = useStore(app.store, (s) => s.lining)!
   const sport = sports[l.sport]
   const { size } = l
+  const behind = l.view === 'end'
   const [end, setEnd] = useState<'left' | 'all' | 'right'>('all')
-  const spots = sport.landmarks(size)
+  const spots = sport.landmarks(size).map((p) => ({ ...p, name: nameFrom(p.name, l.view) }))
   const active = spots.find((x) => x.id === l.active)
-  const pad = 5
-  const from = end === 'right' ? size.length / 2 - 12 : -sport.inGoal - pad
-  const wide = (end === 'all' ? size.length + 2 * sport.inGoal : size.length / 2 + 12 + sport.inGoal) + (end === 'all' ? 2 * pad : pad)
+  const pad = size.length / 20
+  const from = end === 'right' ? size.length * 0.38 : -sport.inGoal - pad
+  const wide = (end === 'all' ? size.length + 2 * sport.inGoal : size.length * 0.62 + sport.inGoal) + (end === 'all' ? 2 * pad : pad)
   const dot = wide / 48
-  // Far touchline at the top, as it is in the picture.
-  const y = (v: number) => size.width - v
+  // Whatever is furthest from the camera goes at the top, as it is in the picture.
+  const on = ([x, y]: Pt): Pt => (behind ? [size.width - y, -x] : [x, size.width - y])
+  const box = behind ? [-pad, -from - wide, size.width + 2 * pad, wide] : [from, -pad, wide, size.width + 2 * pad]
   const need = 4 - l.marks.length
   const placed = l.marks.flatMap((m) => {
     const p = spots.find((x) => x.id === m.id)
@@ -59,14 +61,14 @@ export function LiningPanel({ app }: { app: App }) {
               : l.rough ? <>Check the yellow lines sit on the painted ones. Drag a point to adjust it.</> : <>Those points are too close to one line. Add one further away.</>}
         </p>
         <div className="speeds" role="group" aria-label="Part of the pitch">
-          {(['left', 'all', 'right'] as const).map((e) => <button key={e} type="button" aria-pressed={end === e} onClick={() => setEnd(e)}>{{ left: 'Left end', all: 'Whole pitch', right: 'Right end' }[e]}</button>)}
+          {(['left', 'all', 'right'] as const).map((e) => <button key={e} type="button" aria-pressed={end === e} onClick={() => setEnd(e)}>{{ left: behind ? 'Near end' : 'Left end', all: 'Whole pitch', right: behind ? 'Far end' : 'Right end' }[e]}</button>)}
         </div>
-        <svg className="plan" viewBox={`${from} ${-pad} ${wide} ${size.width + 2 * pad}`} role="group" aria-label="Plan of the pitch, seen from the camera side">
-          {sport.markings(size).map((m, i) => <polyline key={i} strokeDasharray={m.dashed ? '1.5 1' : undefined} points={m.points.map(([a, b]) => `${a},${y(b)}`).join(' ')} />)}
+        <svg className="plan" data-view={l.view} style={{ '--w': dot * 0.146 } as React.CSSProperties} viewBox={box.join(' ')} role="group" aria-label="Plan of the pitch, seen from the camera side">
+          {sport.markings(size).map((m, i) => <polyline key={i} className={m.unpainted ? 'net' : undefined} strokeDasharray={m.dashed ? '1.5 1' : undefined} points={m.points.map((p) => on(p).join(',')).join(' ')} />)}
           {spots.filter((p) => p.at[0] >= from && p.at[0] <= from + wide).map((p) => {
             const done = l.marks.some((m) => m.id === p.id)
             return (
-              <g key={p.id} role="button" tabIndex={0} className="spot" data-done={done} aria-pressed={l.active === p.id} aria-label={`${p.name}${done ? ', placed' : ''}`} transform={`translate(${p.at[0]} ${y(p.at[1])})`}
+              <g key={p.id} role="button" tabIndex={0} className="spot" data-done={done} aria-pressed={l.active === p.id} aria-label={`${p.name}${done ? ', placed' : ''}`} transform={`translate(${on(p.at).join(' ')})`}
                 onClick={() => pick(p.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); pick(p.id) } }}>
                 <circle className="hit" r={dot * 1.7} />
                 <circle r={dot} />
@@ -75,6 +77,12 @@ export function LiningPanel({ app }: { app: App }) {
             )
           })}
         </svg>
+        <label className="field">Filmed from
+          <select value={l.view} onChange={(e) => app.setLining({ view: e.target.value as typeof l.view })}>
+            <option value="side">Beside the pitch</option>
+            <option value="end">Behind one end</option>
+          </select>
+        </label>
         <p className="aside">The camera is at the bottom of this plan.</p>
         {active && l.marks.some((m) => m.id === active.id) && <button type="button" onClick={() => app.setLining({ active: null, marks: l.marks.filter((m) => m.id !== active.id) })}>Remove this point</button>}
         <label className="check"><input type="checkbox" checked={l.snap} onChange={(e) => app.setLining({ snap: e.target.checked })} />Snap to the painted lines</label>

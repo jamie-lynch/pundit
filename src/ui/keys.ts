@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import type { App, Tool } from '../app.ts'
+import { sports, type SportId } from '../pitch/sports.ts'
 
 /** In the order they appear, so the number keys match. */
 export const tools: { id: Tool; name: string; hint: string; key: string }[] = [
@@ -15,8 +16,12 @@ export const tools: { id: Tool; name: string; hint: string; key: string }[] = [
   { id: 'spot', name: 'Spotlight', hint: 'Tap a player. Tap again to take it off.', key: '9' },
   { id: 'ring', name: 'Ring', hint: 'Tap a player. Tap again to take it off.', key: '0' },
   { id: 'link', name: 'Link', hint: 'Tap each player in turn. Tap the last one again to finish.', key: 'l' },
+  { id: 'trail', name: 'Trail', hint: 'Tap a player to show where they have just been. Tap again to take it off.', key: 'r' },
   { id: 'text', name: 'Label', hint: 'Tap where the words should go. Tap a player to label them.', key: 't' },
 ]
+
+/** Most sports have no offside line, so that tool only shows up for those that do, or before anyone has said. */
+export const toolsFor = (sport: SportId | null) => (sport && !sports[sport].offside ? tools.filter((t) => t.id !== 'offside') : tools)
 
 export const shortcuts: [string, string][] = [
   ['Space', 'Play or pause'],
@@ -64,7 +69,7 @@ export function useKeys(app: App): void {
       else if (key === 'c' && s.mode === 'present') app.clear()
       else {
         const t = tools.find((x) => x.key === key)
-        if (!t) return
+        if (!t || !toolsFor(app.clip?.sport ?? null).includes(t)) return
         app.setTool(t.id)
       }
       e.preventDefault()

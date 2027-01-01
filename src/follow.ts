@@ -38,6 +38,22 @@ export function whereIs(follow: Follow, tracking: Tracking | null, frame: number
   return { at: q.at, height: q.height, strength: Math.max(0, 1 - gone / LINGER) }
 }
 
+/** The path someone has taken over the last few seconds, oldest first. Nothing if nobody is being followed there. */
+export function trailOf(follow: Follow, tracking: Tracking | null, frame: number, back: number): Pt[] {
+  const out: { at: Pt; frame: number }[] = []
+  for (let f = frame; f >= frame - back; f--) {
+    const anchor = [...follow.anchors].sort((a, b) => a.frame - b.frame).findLast((a) => a.frame <= f) ?? follow.anchors[0]
+    const here = anchor && tracking?.paths.find((p) => p.id === anchor.path)
+    const q = here?.points[f - here.start]
+    if (!q) continue
+    const last = out.at(-1)
+    // Nobody can run that far between two looks, so it was someone else before then.
+    if (last && dist(last.at, q.at) > 1 + 0.4 * (last.frame - f)) break
+    out.push({ at: q.at, frame: f })
+  }
+  return out.reverse().map((p) => p.at)
+}
+
 /** How many metres further away a hidden player counts as. */
 const HIDDEN = 0.6
 

@@ -2,13 +2,14 @@
 import { apply, dist, inv, project, projectPath, scaleAt, type Mat3, type Pt } from '../pitch/geometry.ts'
 import type { PitchSize } from '../pitch/sports.ts'
 import type { Item, Look, Tracking } from '../model.ts'
-import { whereIs, type Found } from '../follow.ts'
+import { trailOf, whereIs, type Found } from '../follow.ts'
 
 export interface View {
   /** Size of the canvas in pixels. */
   width: number
   height: number
   frame: number
+  fps: number
   /** The pitch's place in the picture, in picture widths. */
   camera: Mat3 | null
   tracking: Tracking | null
@@ -22,11 +23,15 @@ export interface Shown {
 }
 
 const GROW = 0.45
+/** Anything narrower than this is filmed from closer, so drawings on it are made smaller. */
+const COURT = 20
+/** Seconds of someone's path that a new trail shows. */
+export const TRAIL = 4
 const ease = (t: number) => 1 - (1 - Math.max(0, Math.min(1, t))) ** 3
 
 interface Surface {
   m: Mat3
-  /** One metre, in the units the points use. */
+  /** Everything is drawn in proportion to this. About a metre, in the units the points use. */
   unit: number
   /** How flat a circle on the ground looks, when there is no pitch to say. */
   squash: number
@@ -35,7 +40,7 @@ function surface(item: Item, v: View): Surface | null {
   const k = v.width
   if (item.space === 'picture') return { m: [k, 0, 0, 0, k, 0, 0, 0, 1], unit: 0.018, squash: 0.42 }
   if (!v.camera) return null
-  return { m: v.camera.map((n, i) => (i < 6 ? n * k : n)), unit: 1, squash: 1 }
+  return { m: v.camera.map((n, i) => (i < 6 ? n * k : n)), unit: v.size && v.size.width < COURT ? 0.7 : 1, squash: 1 }
 }
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
@@ -96,7 +101,7 @@ function upTo(pts: readonly Pt[], share: number): Pt[] {
 }
 
 /** The outline of a line with real width, and its arrowhead. */
-export function ribbon(path: readonly Pt[], half: number, head: number): { body: Pt[]; tip: Pt[] | null } {
+export function ribbon(path: readonly Pt[], half: number, head: number, thin = 1): { body: Pt[]; tip: Pt[] | null } {
   let pts = path.filter((p, i) => !i || dist(p, path[i - 1]!) > half * 0.05)
   if (pts.length < 2) return { body: [], tip: null }
   let tip: Pt[] | null = null
@@ -120,7 +125,8 @@ export function ribbon(path: readonly Pt[], half: number, head: number): { body:
     const a = pts[Math.max(0, i - 1)]!
     const b = pts[Math.min(pts.length - 1, i + 1)]!
     const d = dist(a, b) || 1
-    const [nx, ny] = [(-(b[1] - a[1]) / d) * half, ((b[0] - a[0]) / d) * half]
+    const w = half * (thin + ((1 - thin) * i) / (pts.length - 1))
+    const [nx, ny] = [(-(b[1] - a[1]) / d) * w, ((b[0] - a[0]) / d) * w]
     left.push([p[0] + nx, p[1] + ny])
     right.unshift([p[0] - nx, p[1] - ny])
   })
@@ -140,8 +146,8 @@ function shape(c: Ctx, s: Surface, pts: readonly Pt[], colour: string, alpha = 1
   c.globalAlpha /= alpha
 }
 /** A line of real width: soft shadow, then colour. Self-crossing scribbles still fill solidly. */
-function stroke(c: Ctx, s: Surface, pts: readonly Pt[], half: number, head: number, colour: string) {
-  const { body, tip } = ribbon(pts, half, head)
+function stroke(c: Ctx, s: Surface, pts: readonly Pt[], half: number, head: number, colour: string, thin = 1) {
+  const { body, tip } = ribbon(pts, half, head, thin)
   if (!body.length) return
   shape(c, s, body, colour)
   if (tip) shape(c, s, tip, colour)
@@ -239,6 +245,18 @@ export function drawGround(c: Ctx, { item, age }: Shown, v: View): void {
       })
       break
     }
+    case 'trail':
+      for (const f of item.follow) {
+        const back = Math.round((item.seconds ?? TRAIL) * v.fps)
+        const path = trailOf(f, v.tracking, v.frame, back)
+        // A few points a second is plenty, and hides the small wobbles of tracking.
+        const step = Math.max(1, Math.round(v.fps / 5))
+        const kept = path.filter((_, i) => (path.length - 1 - i) % step === 0 || !i)
+        c.globalAlpha = whereIs(f, v.tracking, v.frame).strength
+        // It starts thin, so you can tell which way they went.
+        if (kept.length > 1) stroke(c, s, upTo(smoothLine(kept), grown), 0.24 * u, 0, colour, 0.25)
+      }
+      break
     case 'text':
   }
   c.restore()

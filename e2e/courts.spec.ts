@@ -58,7 +58,7 @@ test('a trail shows where a player has been, behind them, and can be made longer
   await tool(page, 'Trail')
   await tap(page, now![0], now![1] - 60)
   expect(isYellow(await colourAt(page, ...second!)), 'where they were a second ago').toBe(true)
-  await page.locator('.items li').getByRole('button', { name: 'Trail' }).click()
+  await page.locator('.items li').getByRole('button', { name: 'Trail', exact: true }).click()
   await page.getByRole('slider', { name: /^Last 4 seconds/ }).fill('1')
   expect(isYellow(await colourAt(page, ...older!))).toBe(false)
   await page.getByRole('slider', { name: /^Last 1 second/ }).fill('4')
